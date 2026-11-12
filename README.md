@@ -1,0 +1,388 @@
+# Smart City - wyznaczanie oświetlonych tras dla pieszych z wykorzystaniem PostGIS i Memgraph
+
+## **Opis projektu**
+
+Celem projektu jest stworzenie prototypu systemu wspomagającego wyznaczanie tras pieszych z uwzględnieniem oświetlenia infrastruktury drogowej. Rozwiązanie bazuje na danych przestrzennych OpenStreetMap (OSM) i łączy relacyjną bazę danych PostgreSQL (z rozszerzeniem PostGIS) z grafową bazą danych Memgraph.
+
+Obszarem badawczym jest Miasteczko Studenckie AGH w Krakowie i jego najbliższe otoczenie. Analiza koncentruje się na identyfikacji przejść dla pieszych, dla których w danych OSM nie odnotowano latarni ulicznych w określonym promieniu, oraz na przygotowaniu danych do późniejszego wyznaczania tras uwzględniających poziom oświetlenia.
+
+## **Motywacja i uzasadnienie**
+
+Oświetlenie infrastruktury drogowej jest jednym z czynników wpływających na komfort i bezpieczeństwo pieszych, szczególnie po zmroku. Standardowe algorytmy wyznaczania tras pieszych koncentrują się przede wszystkim na długości drogi lub czasie przejścia, nie uwzględniając bezpośrednio informacji o oświetleniu poszczególnych odcinków i przejść.
+
+Projekt ma na celu zbadanie możliwości rozszerzenia klasycznego podejścia do routingu o dodatkowe kryterium związane z dostępnością informacji o oświetleniu. Wykorzystanie danych OpenStreetMap umożliwia przeprowadzenie analizy przestrzennej bez konieczności pozyskiwania zamkniętych zbiorów danych. Jednocześnie otwarty charakter tych danych wiąże się z ryzykiem niekompletności i nierównomiernego poziomu szczegółowości mapowania.
+
+Istotnym aspektem projektu jest również wykorzystanie i porównanie różnych modeli przechowywania oraz przetwarzania danych przestrzennych i sieciowych. PostGIS umożliwia wykonywanie operacji geometrycznych i zapytań przestrzennych, natomiast baza grafowa pozwala reprezentować sieć komunikacyjną w postaci węzłów i krawędzi, co jest naturalnym modelem dla problemów wyznaczania tras.
+
+## **Cel i zakres projektu**
+
+Głównym celem jest opracowanie prototypu umożliwiającego analizę oświetlenia infrastruktury pieszej oraz wyznaczanie tras uwzględniających to kryterium.
+
+Cele szczegółowe:
+
+1. **Analiza infrastruktury oświetleniowej** - identyfikacja przejść dla pieszych, w pobliżu których w danych OSM nie występują zmapowane latarnie uliczne w promieniu 50 metrów.
+2. **Analiza informacji o oświetleniu** - wykorzystanie tagów OSM, w szczególności `lit=yes` i `lit=no`, do oceny dostępnych informacji o oświetleniu odcinków dróg.
+3. **Przetwarzanie i optymalizacja danych przestrzennych** - wykorzystanie indeksów przestrzennych GiST oraz analiza planów wykonania zapytań.
+4. **Modelowanie sieci pieszej** - przygotowanie grafowej reprezentacji infrastruktury komunikacyjnej na potrzeby wyznaczania tras.
+5. **Wyznaczanie tras** - porównanie trasy najkrótszej z trasą uwzględniającą dodatkowy koszt związany z brakiem informacji o oświetleniu.
+6. **Wizualizacja wyników** - prezentacja infrastruktury, wyników analizy oraz wyznaczonych tras na mapie.
+
+Końcowym rezultatem projektu ma być prototyp umożliwiający wskazanie punktów początkowego i końcowego oraz porównanie trasy najkrótszej z trasą preferującą lepiej oświetlone odcinki.
+
+## **Założenia i ryzyka**
+
+| Obszar | Założenie lub ryzyko | Sposób uwzględnienia |
+|---|---|---|
+| Dane OSM | Dane mogą nie zawierać wszystkich istniejących latarni i informacji o oświetleniu. | Wyniki interpretowane są jako brak informacji w danych, a nie jednoznaczny dowód braku oświetlenia w terenie. |
+| Tag `lit` | Informacja o oświetleniu odcinków może być nieuzupełniona lub niejednoznaczna. | Oddzielna analiza wartości `yes`, `no`, innych wartości i braków danych. |
+| Wyznaczanie tras | Całkowite wykluczenie nieoświetlonych odcinków może uniemożliwić znalezienie trasy. | Planowane jest wykorzystanie dodatkowego kosztu przejścia zamiast bezwzględnego wykluczania krawędzi. |
+| Integracja baz | Aktualizacja danych w dwóch bazach nie jest objęta jedną transakcją. | Warstwa integracyjna powinna umożliwiać ponowne uruchomienie operacji i obsługę błędów. |
+| Wydajność | Wybór indeksu zależy od rozmiaru danych i selektywności zapytania. | Weryfikacja za pomocą `EXPLAIN ANALYZE` i pomiarów czasu wykonania. |
+
+Należy podkreślić, że brak obiektu `highway=street_lamp` w określonym promieniu nie oznacza automatycznie, że dane przejście jest faktycznie nieoświetlone. Oznacza wyłącznie brak zmapowanej latarni w analizowanym zbiorze danych.
+
+## **Stos technologiczny**
+
+| Technologia | Rola w projekcie | Uzasadnienie wyboru |
+|---|---|---|
+| PostgreSQL 16 | Relacyjny system zarządzania bazą danych. | Przechowywanie danych OSM i obsługa zapytań SQL. |
+| PostGIS 3.4 | Rozszerzenie przestrzenne PostgreSQL. | Obsługa geometrii, obliczeń odległości, funkcji przestrzennych i indeksów GiST. |
+| HSTORE | Rozszerzenie PostgreSQL. | Przechowywanie tagów OSM w postaci par klucz-wartość. |
+| Osmosis 0.49.2 | Import i przetwarzanie danych OSM. | Obsługa plików `.osm.pbf` oraz ekstrakcja danych dla wybranego obszaru. |
+| Memgraph | Grafowa baza danych. | Docelowe odwzorowanie sieci pieszej w postaci grafu i analiza połączeń. Wykorzystuje język `Cypher` i działa w pamięci (in-memory), co umożliwia efektywne wykonywanie operacji na grafie i wyszukiwanie ścieżek.|
+| Memgraph Lab | Interfejs do obsługi bazy grafowej. | Wizualizacja i wykonywanie zapytań na grafie. |
+| Python | Warstwa integracyjna i przetwarzanie danych. | Komunikacja pomiędzy bazami oraz przygotowanie danych do modelowania sieci. |
+| Shapely | Biblioteka do przetwarzania geometrii w Pythonie. | Operacje geometryczne i przygotowywanie danych przestrzennych na potrzeby integracji.|
+| QGIS | Wizualizacja danych przestrzennych. | Prezentacja infrastruktury i wyników analiz na mapie. |
+| Docker Compose | Zarządzanie środowiskiem. | Powtarzalne uruchamianie usług bazodanowych w kontenerach. |
+
+### Uzasadnienie architektury bazodanowej
+
+PostgreSQL z rozszerzeniem PostGIS odpowiada za przechowywanie danych geograficznych i wykonywanie operacji przestrzennych. Funkcja `ST_DWithin` pozwala sprawdzać, czy obiekty znajdują się w określonej odległości od siebie, natomiast indeksy GiST umożliwiają przyspieszanie wybranych operacji przestrzennych.
+
+Memgraph został wybrany jako baza grafowa przeznaczona do reprezentacji sieci pieszej. Model grafowy pozwala odwzorować skrzyżowania i odcinki infrastruktury jako węzły i relacje, co ułatwia późniejsze zastosowanie algorytmów wyszukiwania ścieżek.
+
+Python pełni funkcję warstwy integracyjnej, odpowiedzialnej za wymianę danych pomiędzy systemami. Docker Compose zapewnia natomiast jednolite środowisko uruchomieniowe dla wykorzystywanych usług.
+
+## **Architektura rozwiązania**
+
+Przepływ danych w systemie obejmuje następujące etapy:
+
+1. **Źródło danych - OpenStreetMap:** pozyskanie danych infrastruktury pieszej, przejść dla pieszych, latarni i informacji o oświetleniu.
+2. **Ekstrakcja i import - Osmosis:** przygotowanie wycinka danych `.osm.pbf` dla wybranego obszaru i zaimportowanie go do PostgreSQL.
+3. **Analiza przestrzenna - PostGIS:** identyfikacja przejść bez zmapowanych latarni w promieniu 50 metrów, analiza tagów oraz optymalizacja zapytań.
+4. **Integracja - Python:** przygotowanie danych i przekazanie informacji o oświetleniu do modelu grafowego.
+5. **Modelowanie sieci - Memgraph:** odwzorowanie infrastruktury pieszej i przygotowanie do wyznaczania tras.
+6. **Prezentacja wyników - QGIS:** wizualizacja danych przestrzennych, wyników analizy i tras.
+
+## **Struktura projektu**
+
+```text
+smart_city/
+│
+├── data/
+│   ├── malopolskie-latest.osm.pbf
+│   └── agh.osm.pbf
+│
+├── docs/
+│   └── M2_WYNIKI_POMIAROW.md
+│
+├── init/
+│   ├── 00_extensions.sql
+│   ├── 01_pgsnapshot_schema_0.6.sql
+│   └── 02_pgsnapshot_schema_0.6_linestring.sql
+│
+├── sql/
+│   ├── 00_weryfikacja_srodowiska.sql
+│   ├── 01_kontrola_danych.sql
+│   ├── 02_przejscia_bez_latarni.sql
+│   ├── 03_widok_qgis.sql
+│   ├── 04_m2_indeksy_i_explain.sql
+│   ├── 05_m2_jakosc_lit.sql
+│   └── 06_m2_porownanie_wynikow.sql
+│
+├── docker-compose.yml
+└── README.md
+```
+
+Katalog `data/` przeznaczony jest na pliki z danymi OSM, czyli obszar małopolski i kampusu AGH. Katalog `sql/` obejmuje zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę danych. Tworzą wymagane rozszerzenia oraz schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis. W przypadku istniejącego wolumenu skrypty inicjalizacyjne nie są wykonywane ponownie przy każdym uruchomieniu kontenera.
+
+## **Konfiguracja środowiska**
+
+### Wymagania
+
+- Docker Desktop z obsługą Docker Compose,
+- Java Runtime Environment (do uruchomienia Osmosis),
+- Osmosis 0.49.2,
+- plik danych OSM w formacie `.osm.pbf`,
+- klient PostgreSQL, np. `psql` lub pgAdmin.
+
+### Uruchomienie usług
+
+Uruchomienie kontenerów z poziomu katalogu projektu:
+
+```bash
+docker compose up -d    # Uruchomienie kontenerów z poziomu katalogu projektu
+docker compose ps       # Kontrola statusu usług
+```
+
+Środowisko obejmuje trzy usługi:
+| Usługa | Port hosta | Przeznaczenie |
+|---|---:|---|
+| PostgreSQL + PostGIS | 5433 | Relacyjna baza danych i analiza przestrzenna |
+| Memgraph | 7687 | Grafowa baza danych |
+| Memgraph Lab | 3000 | Interfejs administracyjny i wizualizacja grafu |
+
+Po uruchomieniu kontenerów skrypt inicjalizacyjny przygotowuje bazę PostgreSQL. Tworzone są rozszerzenia PostGIS i HSTORE oraz schemat `pgsnapshot` wykorzystywany przez Osmosis.
+
+### Zatrzymanie środowiska
+
+Po zakończeniu pracy kontenery można zatrzymać poleceniem:
+
+```bash
+docker compose down
+```
+
+Polecenie zatrzymuje i usuwa kontenery oraz sieć projektu, ale zachowuje wolumeny z danymi bazodanowymi. Natomiast polecenie `docker compose down -v` usuwa również wolumeny, a tym samym zaimportowane dane i zawartość baz. Należy go używać wyłącznie wtedy, gdy zamierzamy świadomie zresetować środowisko.
+
+## **Milestone 1 - przygotowanie środowiska i import danych OSM**
+
+### Cel etapu
+
+Celem pierwszego etapu jest uruchomienie środowiska bazodanowego, przygotowanie schematu PostgreSQL/PostGIS oraz pozyskanie i zaimportowanie danych OpenStreetMap dla obszaru Miasteczka Studenckiego AGH. Przygotowana baza stanowi podstawę do dalszych eksperymentów związanych z optymalizacją zapytań i modelowaniem sieci pieszej.
+
+
+### Pozyskanie i ekstrakcja danych
+
+Dane źródłowe pochodzą z serwisu [Geofabrik](https://download.geofabrik.de/), który udostępnia regionalne zrzuty bazy OpenStreetMap. W projekcie wykorzystano pakiet danych dla województwa małopolskiego: [malopolskie-latest.osm.pbf](https://download.geofabrik.de/europe/poland/malopolskie-latest.osm.pbf). Plik pobrano w skompresowanym formacie PBF (Protocolbuffer Binary Format), co zapewnia wysoką wydajność przechowywania i przetwarzania dużych wolumenów danych przestrzennych.
+
+```bash
+Invoke-WebRequest `
+  -Uri "https://download.geofabrik.de/europe/poland/malopolskie-latest.osm.pbf" `
+  -OutFile ".\data\malopolskie-latest.osm.pbf"
+```
+
+Ze względu na zakres projektu ograniczono dane do obszaru obejmującego AGH i Miasteczko Studenckie w Krakowie. Do wyodrębnienia fragmentu danych wykorzystano narzędzie **Osmosis 0.49.2**. Zastosowano prostokątny obszar ograniczony współrzędnymi geograficznymi:
+ Parametr | Wartość |
+|---|---:|
+| left | 19.897 |
+| bottom | 50.062 |
+| right | 19.927 |
+| top | 50.073 |
+
+Wycięcie obszaru wraz z kompletnymi geometriami dróg (`completeWays=yes`) wykonano poleceniem
+
+```bash
+osmosis --read-pbf file="data/malopolskie-latest.osm.pbf" --bounding-box left=19.897 bottom=50.062 right=19.927 top=50.073 completeWays=yes --write-pbf file="data/agh.osm.pbf"
+```
+
+W wyniku operacji powstał plik `agh.osm.pbf`, zawierający dane dla wybranego obszaru badawczego. Jego rozmiar wynosił około 1 MB.
+
+### Import danych do PostgreSQL/PostGIS
+
+Przed importem danych uruchomiono kontener PostgreSQL z rozszerzeniem PostGIS, dostępny na porcie `5433`. Wykorzystano bazę danych `osm` oraz schemat `pgsnapshot`, przygotowany wcześniej za pomocą skryptów inicjalizacyjnych. Dane z pliku `data/agh.osm.pbf` zaimportowano przy użyciu narzędzia Osmosis i modułu `write-pgsql`:
+
+```bash
+osmosis --read-pbf file="data/agh.osm.pbf" --write-pgsql host=localhost:5433 database=osm user=postgres password=postgres
+```
+
+Po zakończeniu importu dane OpenStreetMap są dostępne w tabelach:
+- `nodes` - obiekty punktowe wraz ze współrzędnymi i tagami,
+- `ways` - obiekty liniowe, w tym geometrie dróg,
+- `relations` - relacje grupujące obiekty OSM.
+
+W bazie wykorzystano rozszerzenia `postgis` oraz `hstore`, umożliwiające odpowiednio obsługę danych przestrzennych i przechowywanie tagów OSM.
+
+### Weryfikacja poprawności importu
+
+Po imporcie przeprowadzono kontrolę konfiguracji bazy danych oraz poprawności załadowanych danych. Weryfikację podzielono na dwa skrypty SQL, znajdujące się w katalogu `sql/`.
+
+Pierwszy skrypt, `00_weryfikacja_srodowiska.sql`, sprawdza wersję PostgreSQL, dostępność rozszerzeń `postgis` i `hstore`, wersję schematu Osmosis, definicje kolumn geometrycznych oraz obecność indeksów przestrzennych GiST.
+
+```bash
+Get-Content .\sql\00_weryfikacja_srodowiska.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Drugi skrypt, `01_kontrola_danych.sql`, służy do sprawdzenia liczby rekordów w tabelach `nodes`, `ways` i `relations`, liczby obiektów oznaczonych tagami `crossing` i `street_lamp` w analizowanym obszarze oraz wartości tagu `lit` przypisanych do obiektów liniowych.
+
+```bash
+Get-Content .\sql\01_kontrola_danych.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+W wyniku kontroli potwierdzono następujące dane:
+
+| Element | Wynik |
+|---|---:|
+| Rekordy w `nodes` | 96 067 |
+| Rekordy w `ways` | 16 906 |
+| Rekordy w `relations` | 299 |
+| `nodes.geom` | POINT, SRID 4326 |
+| `ways.linestring` | GEOMETRY, SRID 4326 |
+| Indeks przestrzenny | GiST na geometrii `nodes` i `ways` |
+
+Po weryfikacji baza danych jest gotowa do przeprowadzenia zapytań przestrzennych i dalszej analizy oświetlenia przejść dla pieszych.
+
+### Wstępna analiza przestrzenna
+
+W kolejnym etapie wykonano analizę rozmieszczenia przejść dla pieszych względem zmapowanych latarni ulicznych. Wykorzystano skrypt `02_przejscia_bez_latarni.sql`, który identyfikuje obiekty `crossing`, dla których nie znaleziono obiektu `street_lamp` w promieniu 50 metrów.
+
+Zapytanie wykorzystuje funkcję `ST_DWithin()` z typem `geography`, dzięki czemu odległość jest obliczana w metrach, mimo że geometrie źródłowe przechowywane są w układzie EPSG:4326. Obszar przejść ograniczono do przyjętego prostokąta geograficznego. Nie zastosowano analogicznego ograniczenia dla latarni, aby uwzględnić również obiekty znajdujące się poza granicą obszaru, ale w odległości do 50 metrów od przejścia.
+
+```bash
+Get-Content .\sql\02_przejscia_bez_latarni.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+W analizowanym obszarze zidentyfikowano 346 przejść dla pieszych, z których 103 nie miały zmapowanego obiektu `street_lamp` w promieniu 50 metrów. Wynik oznacza brak odpowiedniego obiektu w analizowanym zbiorze OpenStreetMap, a nie potwierdzenie rzeczywistego braku oświetlenia.
+
+### Przygotowanie danych do wizualizacji w QGIS
+
+W celu umożliwienia przestrzennej prezentacji wyników przygotowano widok bazodanowy `v_crossings_lighting_50m`. Definicja widoku znajduje się w skrypcie `03_widok_qgis.sql`.
+
+Widok zawiera identyfikator przejścia, jego geometrię oraz atrybut `status_oswietlenia`, przyjmujący jedną z dwóch wartości:
+- `latarnia_zmapowana_w_50m` - w promieniu 50 metrów od przejścia znajduje się zmapowana latarnia,
+- `brak_zmapowanej_latarni_w_50m` - w przyjętym promieniu nie znaleziono zmapowanej latarni.
+
+Widok może zostać dodany w QGIS jako warstwa punktowa, co umożliwia wizualne rozróżnienie przejść według wyników analizy.
+
+```bash
+Get-Content .\sql\03_widok_qgis.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Przygotowany widok stanowi podstawę do dalszej wizualizacji i analizy dostępności oświetlenia w badanym obszarze.
+
+## **Milestone 2 - optymalizacja zapytań i ocena jakości danych**
+
+### Cel etapu
+
+Celem drugiego etapu jest analiza wydajności zapytań przestrzennych wykorzystywanych do identyfikacji przejść dla pieszych bez zmapowanych latarni w promieniu 50 metrów. Porównano dwa sposoby wykonywania obliczeń odległości z wykorzystaniem:
+- typu `geography`, który umożliwia obliczanie odległości w metrach dla danych źródłowych przechowywanych w układzie EPSG:4326.
+- geometrii przekształconej do układu metrycznego EPSG:2180 za pomocą funkcji `ST_Transform()`, który umożliwia wykonywanie obliczeń odległości w jednostkach metrycznych.
+
+W obu przypadkach zastosowano ten sam warunek przestrzenny `ST_DWithin()` oraz tę samą logikę identyfikacji przejść bez zmapowanych latarni.
+
+Zbadano również wpływ funkcyjnych indeksów GiST na plany wykonania zapytań oraz przeanalizowano kompletność informacji o oświetleniu zapisanych w tagu `lit`.
+
+### Indeksy przestrzenne GiST
+
+Eksperyment obejmował pomiary przed utworzeniem i po utworzeniu indeksów funkcyjnych GiST. 
+* Dla wariantu `geography`:
+    ```sql
+    CREATE INDEX idx_nodes_geom_geography_gist
+    ON nodes USING gist ((geom::geography));
+    ```
+* Dla wariantu EPSG:2180:
+    ```sql
+    CREATE INDEX idx_nodes_geom_2180_gist
+    ON nodes USING gist (ST_Transform(geom, 2180));
+    ```
+
+Po utworzeniu indeksów wykonano aktualizację statystyk poleceniem `ANALYZE nodes`, a następnie ponownie uruchomiono zapytania z wykorzystaniem `EXPLAIN (ANALYZE, BUFFERS)`. Eksperyment przeprowadzono za pomocą skryptu `04_m2_indeksy_i_explain.sql`:
+
+```bash
+Get-Content .\sql\04_m2_indeksy_i_explain.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm 2>&1 |
+    Tee-Object -FilePath .\docs\M2_EXPLAIN_WYNIKI.txt
+```
+
+Pełne plany wykonania, informacje o buforach oraz czasy wykonania zapisano w pliku `docs/M2_EXPLAIN_WYNIKI.txt`.
+
+
+#### Wyniki pomiarów
+
+W obu wariantach przed utworzeniem indeksu planer wykorzystywał skanowanie sekwencyjne (`Seq Scan`) tabeli z latarniami. Powodowało to wielokrotne sprawdzanie warunku odległości dla kolejnych przejść.
+
+| Wariant | Wykorzystanie indeksu GiST | Execution Time |
+|---|---|---:|
+| `geography` – przed utworzeniem indeksu | Nie | 989,744 ms |
+| `geography` – po utworzeniu indeksu | Tak | 52,194 ms |
+| EPSG:2180 – przed utworzeniem indeksu | Nie | 805,613 ms |
+| EPSG:2180 – po utworzeniu indeksu | Tak | 55,598 ms |
+
+Po utworzeniu indeksów funkcyjnych GiST w planach pojawił się `Index Scan`, a samo wykorzystanie indeksów ograniczyło liczbę operacji przestrzennych i znacząco skróciło czas wykonania zapytań.
+- Dla wariantu `geography`: `idx_nodes_geom_geography_gist` i czas wykonania zmniejszył się z 989,744 ms do 52,194 ms, czyli około 18,97-krotnie. 
+- Dla wariantu EPSG:2180:`idx_nodes_geom_2180_gist` i czas zmniejszył się z 805,613 ms do 55,598 ms, czyli około 14,49-krotnie.
+
+W przeprowadzonym eksperymencie wariant `geography` z indeksem GiST uzyskał najkrótszy czas wykonania. Różnica pomiędzy wariantami po indeksowaniu wyniosła około 3,4 ms.
+
+**Indeks nie musi być wykorzystywany w każdej części zapytania.** W badanych planach skanowanie przejść (`nodes c`) nadal odbywało się sekwencyjnie, natomiast indeks GiST był wykorzystywany przy wyszukiwaniu latarni (`nodes l`), więc planer PostgreSQL dobiera sposób dostępu do danych niezależnie dla poszczególnych operacji.
+
+### Porównanie zgodności wyników
+
+W celu sprawdzenia poprawności obu metod porównano identyfikatory przejść zwracanych przez zapytania wykorzystujące `geography` i EPSG:2180. Wykorzystano skrypt `06_m2_porownanie_wynikow.sql`.
+
+```bash
+Get-Content .\sql\06_m2_porownanie_wynikow.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Obie metody zwróciły po 103 identyfikatory przejść, a różnice pomiędzy zbiorami wynikowymi nie wystąpiły. W badanym obszarze i przy przyjętym progu 50 metrów obie metody dały zatem zgodne wyniki.
+
+| Miara | Wynik |
+|---|---:|
+| `geography_count` | 103 |
+| `epsg2180_count` | 103 |
+| `tylko_geography` | 0 |
+| `tylko_epsg2180` | 0 |
+
+### Analiza jakości danych - tag `lit`
+
+Drugą częścią Milestone 2 była analiza kompletności informacji o oświetleniu zapisanych w tagu `lit` obiektów `ways`.
+
+Wykorzystano skrypt `05_m2_jakosc_lit.sql`:
+
+```bash
+Get-Content .\sql\05_m2_jakosc_lit.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Tag `lit` występuje w 1 848 obiektach, co stanowi około 10,93% wszystkich obiektów `ways`, a około 89,07% obiektów nie zawiera jawnej informacji o oświetleniu.
+
+| Miara | Liczba |
+|---|---:|
+| Wszystkie obiekty `ways` | 16 906 |
+| Obiekty z tagiem `lit` | 1 848 |
+| Obiekty bez tagu `lit` | 15 058 |
+| `lit=yes` | 1 727 |
+| `lit=no` | 121 |
+| Inne wartości tagu `lit` | 0 |
+
+Wśród obiektów posiadających tag `lit` dominują wartości `yes` - 1 727 przypadków. Wartość `no` występuje w 121 przypadkach. W analizowanym zbiorze nie stwierdzono innych wartości tego tagu.
+
+Brak tagu `lit` nie jest równoważny wartości `lit=no`. Oznacza jedynie, że w danych OSM nie zapisano informacji o oświetleniu danego obiektu. Rozróżnienie tych przypadków jest istotne przy późniejszym przypisywaniu kosztów do krawędzi grafu.
+
+### Wnioski z Milestone 2
+1. **Indeksy funkcyjne GiST znacząco poprawiły wydajność zapytań przestrzennych.** Wariant `geography` osiągnął skrócenie czasu wykonania z 989,744 ms do 52,194 ms, natomiast wariant EPSG:2180 z 805,613 ms do 55,598 ms.
+2. **W badanym zbiorze danych wariant `geography` z indeksem GiST był nieznacznie szybszy** od wariantu EPSG:2180 z indeksem.
+3. **Obie metody zwróciły identyczne zbiory wynikowe.** W obu przypadkach zidentyfikowano 103 przejścia bez zmapowanej latarni w promieniu 50 metrów.
+4. **Informacja o oświetleniu jest niekompletna.** Tag `lit` występuje jedynie w 10,93% analizowanych obiektów `ways`.
+5. **Brak informacji o oświetleniu nie może być interpretowany jako brak oświetlenia.** Przy dalszym modelowaniu sieci należy rozróżniać jawne wartości `lit=yes`, `lit=no` oraz brak tagu.
+
+
+## **Milestone 3 - modelowanie sieci i wyznaczanie tras**
+
+Celem trzeciego etapu będzie przygotowanie grafowej reprezentacji sieci pieszej na podstawie danych OpenStreetMap oraz integracja wyników analizy przestrzennej z bazą Memgraph.
+
+Sieć zostanie odwzorowana w postaci węzłów reprezentujących punkty infrastruktury oraz relacji odpowiadających odcinkom możliwym do pokonania przez pieszych. Informacje o oświetleniu będą wykorzystywane do przypisywania dodatkowego kosztu przejścia.
+
+Planowane jest porównanie:
+- trasy najkrótszej,
+- trasy uwzględniającej dodatkowy koszt odcinków o niekorzystnej informacji o oświetleniu.
+
+Warstwa integracyjna w Pythonie będzie odpowiadać za przekazywanie informacji pomiędzy PostGIS i Memgraph.
+
+## **Milestone 4 - porównanie podejść i wizualizacja**
+
+Ostatni etap obejmie ocenę zastosowanego rozwiązania oraz prezentację wyników na mapie.
+
+Planowane jest porównanie możliwości wyznaczania tras z wykorzystaniem Memgraph i podejścia opartego na pgRouting. Analiza będzie uwzględniać poprawność wyników, czas wykonania oraz złożoność implementacji.
+
+Wizualizacja w QGIS umożliwi przedstawienie:
+- sieci pieszej,
+- przejść bez zmapowanych latarni w promieniu 50 metrów,
+- informacji o oświetleniu odcinków,
+- trasy najkrótszej,
+- trasy uwzględniającej kryterium oświetlenia.

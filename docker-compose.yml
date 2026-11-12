@@ -1,0 +1,36 @@
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: smartcity_postgis
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: osm
+    ports:
+      - "5433:5432"                          # 5433 na hoście (5432 zajęty przez inny kontener)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d   # skrypty SQL uruchamiane przy pierwszym starcie
+
+  memgraph:
+    image: memgraph/memgraph-mage:latest     # Memgraph + biblioteka algorytmów MAGE (Dijkstra itp.)
+    container_name: smartcity_memgraph
+    ports:
+      - "7687:7687"                          # protokół Bolt (sterownik Python)
+    volumes:
+      - mgdata:/var/lib/memgraph
+
+  memgraph-lab:
+    image: memgraph/lab:latest               # przeglądarkowe GUI: http://localhost:3000
+    container_name: smartcity_memgraph_lab
+    ports:
+      - "3000:3000"
+    environment:
+      QUICK_CONNECT_MG_HOST: memgraph
+      QUICK_CONNECT_MG_PORT: 7687
+    depends_on:
+      - memgraph
+
+volumes:
+  pgdata:
+  mgdata:

@@ -1,0 +1,19 @@
+# Duze dane OSM 
+data/*
+!data/agh.osm.pbf
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.venv/
+venv/
+
+# QGIS
+*.qgz~
+
+.idea/
+.vscode/
+.DS_Store

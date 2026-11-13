@@ -55,6 +55,24 @@ W celu oceny jakości informacji o oświetleniu przeanalizowano wartości tagu `
 
 Tag `lit` występuje w około 10,93% wszystkich obiektów `ways`. Pozostałe 89,07% obiektów nie zawiera informacji o oświetleniu. Wśród obiektów posiadających tag `lit` dominuje wartość `yes`, która występuje w 1 727 przypadkach. Wartość `no` odnotowano dla 121 obiektów. Nie znaleziono innych wartości tego tagu. 
 
+### Tylko drogi w obszarze projektu
+
+Tabela `ways` obejmuje także budynki, ogrodzenia i inne obiekty liniowe, a dzięki `completeWays=yes` również drogi wykraczające poza bbox. Dlatego dodatkowo policzono tag `lit` wyłącznie dla obiektów `highway=*` przecinających obszar projektu.
+
+| Wartość `lit` (drogi w bbox) | Liczba | Udział |
+|---|---:|---:|
+| brak tagu | 3 369 | 65,9% |
+| `yes` | 1 635 | 32,0% |
+| `no` | 106 | 2,1% |
+| **razem** | **5 110** | 100% |
+
+| Rodzaj drogi | Wszystkie | Z tagiem `lit` | Udział |
+|---|---:|---:|---:|
+| piesze (`footway`, `path`, `pedestrian`, `steps`, `living_street`, `crossing`) | 3 495 | 1 304 | 37,3% |
+| jezdnie i pozostałe | 1 615 | 437 | 27,1% |
+
+Wśród dróg w obszarze projektu tag `lit` ma około 34,1% odcinków, czyli ponad trzykrotnie więcej niż w całej tabeli `ways`. Ścieżki piesze są opisane częściej niż jezdnie.
+
 Wyniki wskazują na ograniczoną kompletność informacji o oświetleniu w analizowanym zbiorze OSM. Brak tagu `lit` nie może być interpretowany jako brak oświetlenia, ponieważ oznacza jedynie brak jawnej informacji w danych.
 
 ## **Porównanie poprawności wyników metod geography i EPSG:2180**
@@ -75,5 +93,5 @@ Obie metody zwróciły identyczny zbiór 103 przejść. Nie stwierdzono identyfi
 2. PostgreSQL wykorzystał utworzone indeksy podczas wyszukiwania latarni, co potwierdzają operacje `Index Scan` w planach wykonania.
 3. Po utworzeniu indeksów wariant `geography` uzyskał nieznacznie krótszy czas wykonania niż wariant EPSG:2180. Różnica nie jest jednak wystarczająca, aby na podstawie pojedynczego pomiaru stwierdzić ogólną przewagę tej metody.
 4. Obie metody zwróciły identyczne wyniki analizy przejść bez zmapowanych latarni w promieniu 50 metrów.
-5. Informacja o oświetleniu w tagu `lit` jest niekompletna - występuje jedynie w około 10,93% analizowanych obiektów `ways`.
+5. Informacja o oświetleniu w tagu `lit` jest niekompletna - występuje w około 10,93% wszystkich obiektów `ways` i w około 34,1% dróg w obszarze projektu (37,3% ścieżek pieszych, 27,1% jezdni). Dla około 2/3 odcinków sieci brak informacji o oświetleniu.
 6. Brak tagu `lit` nie może być utożsamiany z wartością `lit=no`. W dalszym modelowaniu tras należy uwzględnić możliwość braku informacji o oświetleniu.

@@ -23,3 +23,31 @@ WHERE tags ? 'lit'
   AND tags->'lit' NOT IN ('yes', 'no')
 ORDER BY id
 LIMIT 50;
+
+
+-- Tylko drogi (highway=*) w obszarze projektu.
+-- Rozkład tagu lit dla dróg w bboxie.
+SELECT COALESCE(tags->'lit', '[brak tagu]') AS wartosc_lit,
+       COUNT(*) AS liczba,
+       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS procent
+FROM ways
+WHERE tags ? 'highway'
+  AND linestring && ST_MakeEnvelope(19.897, 50.062, 19.927, 50.073, 4326)
+GROUP BY 1
+ORDER BY liczba DESC, wartosc_lit;
+
+-- Kompletność tagu lit: ścieżki piesze a jezdnie i pozostałe drogi.
+SELECT CASE
+         WHEN tags->'highway' IN ('footway', 'path', 'pedestrian', 'steps',
+                                  'living_street', 'crossing')
+         THEN 'piesze'
+         ELSE 'jezdnie_i_inne'
+       END AS rodzaj_drogi,
+       COUNT(*) AS wszystkie,
+       COUNT(*) FILTER (WHERE tags ? 'lit') AS z_lit,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE tags ? 'lit') / COUNT(*), 1) AS procent_z_lit
+FROM ways
+WHERE tags ? 'highway'
+  AND linestring && ST_MakeEnvelope(19.897, 50.062, 19.927, 50.073, 4326)
+GROUP BY 1
+ORDER BY 1;

@@ -88,10 +88,3 @@ W celu sprawdzenia zgodności obu metod porównano zbiory identyfikatorów przej
 
 Obie metody zwróciły identyczny zbiór 103 przejść. Nie stwierdzono identyfikatorów występujących wyłącznie w jednym z porównywanych zbiorów. Oznacza to zgodność wyników dla analizowanego obszaru, danych i przyjętego progu odległości 50 metrów.
 
-## **Wnioski**
-1. Indeksy funkcyjne GiST znacząco poprawiły wydajność obu wariantów zapytania przestrzennego. Czas wykonania zmniejszył się około 18,96-krotnie dla `geography` i 14,49-krotnie dla EPSG:2180.
-2. PostgreSQL wykorzystał utworzone indeksy podczas wyszukiwania latarni, co potwierdzają operacje `Index Scan` w planach wykonania.
-3. Po utworzeniu indeksów wariant `geography` uzyskał nieznacznie krótszy czas wykonania niż wariant EPSG:2180. Różnica nie jest jednak wystarczająca, aby na podstawie pojedynczego pomiaru stwierdzić ogólną przewagę tej metody.
-4. Obie metody zwróciły identyczne wyniki analizy przejść bez zmapowanych latarni w promieniu 50 metrów.
-5. Informacja o oświetleniu w tagu `lit` jest niekompletna - występuje w około 10,93% wszystkich obiektów `ways` i w około 34,1% dróg w obszarze projektu (37,3% ścieżek pieszych, 27,1% jezdni). Dla około 2/3 odcinków sieci brak informacji o oświetleniu.
-6. Brak tagu `lit` nie może być utożsamiany z wartością `lit=no`. W dalszym modelowaniu tras należy uwzględnić możliwość braku informacji o oświetleniu.

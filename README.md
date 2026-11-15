@@ -85,7 +85,8 @@ smart_city/
 │   └── agh.osm.pbf
 │
 ├── docs/
-│   └── M2_WYNIKI_POMIAROW.md
+│   ├── M2_WYNIKI_POMIAROW.md
+│   └── M2_EXPLAIN_WYNIKI.txt
 │
 ├── init/
 │   ├── 00_extensions.sql
@@ -99,13 +100,16 @@ smart_city/
 │   ├── 03_widok_qgis.sql
 │   ├── 04_m2_indeksy_i_explain.sql
 │   ├── 05_m2_jakosc_lit.sql
-│   └── 06_m2_porownanie_wynikow.sql
+│   ├── 06_m2_porownanie_wynikow.sql
+│   └── 07_m2_gesut_jakosc.sql
 │
 ├── docker-compose.yml
 └── README.md
 ```
 
 Katalog `data/` przeznaczony jest na pliki z danymi OSM, czyli obszar małopolski i kampusu AGH. Katalog `sql/` obejmuje zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę danych. Tworzą wymagane rozszerzenia oraz schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis. W przypadku istniejącego wolumenu skrypty inicjalizacyjne nie są wykonywane ponownie przy każdym uruchomieniu kontenera.
+
+Katalog `docs/` przechowuje dokumentację wyników eksperymentów, w tym pełne plany wykonania zapytań oraz podsumowanie pomiarów Milestone 2. Punkty latarni pozyskane przez digitalizację są przechowywane w tabeli `gesut_latarnie` w bazie PostgreSQL.
 
 ## **Konfiguracja środowiska**
 
@@ -114,6 +118,7 @@ Katalog `data/` przeznaczony jest na pliki z danymi OSM, czyli obszar małopolsk
 - Docker Desktop z obsługą Docker Compose,
 - Java Runtime Environment (do uruchomienia Osmosis),
 - Osmosis 0.49.2,
+- QGIS,
 - plik danych OSM w formacie `.osm.pbf`,
 - klient PostgreSQL, np. `psql` lub pgAdmin.
 
@@ -330,9 +335,7 @@ Obie metody zwróciły po 103 identyfikatory przejść, a różnice pomiędzy zb
 
 ### Analiza jakości danych - tag `lit`
 
-Drugą częścią Milestone 2 była analiza kompletności informacji o oświetleniu zapisanych w tagu `lit` obiektów `ways`.
-
-Wykorzystano skrypt `05_m2_jakosc_lit.sql`:
+Drugą częścią Milestone 2 była analiza kompletności informacji o oświetleniu zapisanych w tagu `lit` obiektów `ways`. Wykorzystano skrypt `05_m2_jakosc_lit.sql`.
 
 ```bash
 Get-Content .\sql\05_m2_jakosc_lit.sql -Raw |
@@ -352,7 +355,7 @@ Tag `lit` występuje w 1 848 obiektach, co stanowi około 10,93% wszystkich obie
 
 Wśród obiektów posiadających tag `lit` dominują wartości `yes` - 1 727 przypadków. Wartość `no` występuje w 121 przypadkach. W analizowanym zbiorze nie stwierdzono innych wartości tego tagu.
 
-#### Tag `lit` tylko dla dróg w obszarze projektu
+### Kompletność tagu `lit` wśród dróg w obszarze projektu
 
 Tabela `ways` zawiera nie tylko drogi, ale również m.in. budynki i ogrodzenia, a dzięki opcji `completeWays=yes` także drogi wykraczające poza bbox. Dla sieci pieszej istotniejsza jest kompletność tagu `lit` wśród obiektów `highway=*` w obszarze projektu. Tę część analizy obejmują dwa ostatnie zapytania skryptu `05_m2_jakosc_lit.sql`.
 
@@ -372,12 +375,68 @@ Wśród dróg w obszarze projektu informację o oświetleniu ma około 34,1% odc
 
 Brak tagu `lit` nie jest równoważny wartości `lit=no`. Oznacza jedynie, że w danych OSM nie zapisano informacji o oświetleniu danego obiektu. Rozróżnienie tych przypadków jest istotne przy późniejszym przypisywaniu kosztów do krawędzi grafu.
 
-### Wnioski z Milestone 2
-1. **Indeksy funkcyjne GiST znacząco poprawiły wydajność zapytań przestrzennych.** Wariant `geography` osiągnął skrócenie czasu wykonania z 989,744 ms do 52,194 ms, natomiast wariant EPSG:2180 z 805,613 ms do 55,598 ms.
-2. **W badanym zbiorze danych wariant `geography` z indeksem GiST był nieznacznie szybszy** od wariantu EPSG:2180 z indeksem.
-3. **Obie metody zwróciły identyczne zbiory wynikowe.** W obu przypadkach zidentyfikowano 103 przejścia bez zmapowanej latarni w promieniu 50 metrów.
-4. **Informacja o oświetleniu jest niekompletna.** Tag `lit` występuje w 10,93% wszystkich obiektów `ways`, a wśród dróg (`highway=*`) w obszarze projektu w około 34,1% odcinków (32,0% `yes`, 2,1% `no`). Ścieżki piesze są opisane częściej (37,3%) niż jezdnie (27,1%), ale dla około 2/3 odcinków sieci brak informacji o oświetleniu.
-5. **Brak informacji o oświetleniu nie może być interpretowany jako brak oświetlenia.** Przy dalszym modelowaniu sieci należy rozróżniać jawne wartości `lit=yes`, `lit=no` oraz brak tagu.
+### **Uzupełnienie bazy danych**
+
+Analiza tagu lit wykazała braki informacji o oświetleniu w danych OSM. W celu ich uzupełnienia przeanalizowano dwa źródła danych przestrzennych: **GESUT (Geodezyjna Ewidencja Sieci Uzbrojenia Terenu)**, zawierający informacje o sieciach uzbrojenia i związanych z nimi urządzeniach, oraz **BDOT500**, obejmujący obiekty topograficzne.
+
+Do dalszej analizy wybrano GESUT, ponieważ zawiera informacje o infrastrukturze elektroenergetycznej, w tym urządzeniach oświetleniowych. Wykorzystano dwie usługi mapowe:
+1. **Krajowa Integracja Uzbrojenia Terenu (KIUT) – GUGiK:**  
+   [https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaUzbrojeniaTerenu](https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaUzbrojeniaTerenu)
+2. **GESUT – Małopolska Infrastruktura Informacji Przestrzennej (MSIP Kraków):**  
+   [https://geodezja.eco.um.krakow.pl/cgi-bin/krakow-gesut](https://geodezja.eco.um.krakow.pl/cgi-bin/krakow-gesut)
+
+Usługi prezentowały pokrywające się dane, dlatego nie traktowano ich jako dwóch niezależnych zbiorów. Ponieważ udostępniają dane w formie mapowej (WMS), lokalizacje latarni odczytano i zwektoryzowano ręcznie w QGIS, zapisując je w tabeli gesut_latarnie w bazie PostGIS.
+
+#### Weryfikacja i pozyskanie danych
+
+Usługi GESUT dodano do QGIS jako warstwy WMS. Na podstawie widocznych obiektów ręcznie zdigitalizowano punkty lokalizacji latarni ulicznych, które zapisano w tabeli `gesut_latarnie` w PostgreSQL.
+
+Tabela zawiera 3 154 punkty, kolumnę `id_0` (identyfikator i klucz główny) oraz `geom` (geometria punktowa w układzie EPSG:2180). Dla geometrii utworzono indeks przestrzenny GiST `sidx_gesut_latarnie_geom`.
+
+Dane pochodzą z ręcznej digitalizacji wizualizacji usług mapowych, a nie z bezpośredniego importu pełnej bazy wektorowej GESUT. Ich dokładność zależy więc od widoczności obiektów i precyzji digitalizacji.
+
+### Przyjęcie tolerancji przestrzennej 15 metrów
+
+Do przypisywania punktów GESUT do odcinków dróg zastosowano funkcję `ST_DWithin()` z progiem 15 metrów. Tolerancja uwzględnia fakt, że latarnie mogą znajdować się w pewnej odległości od osi drogi.
+
+Wartość 15 metrów jest parametrem przyjętym na potrzeby analizy, a nie normatywnym zasięgiem oświetlenia. Znalezienie latarni w tym promieniu oznacza przestrzenne powiązanie jej z odcinkiem, ale nie potwierdza, że cały odcinek jest oświetlony.
+
+Próg 15 metrów pełni inną funkcję niż zastosowane wcześniej 50 metrów:
+- **15 m** - przypisanie punktu latarni do geometrii odcinka drogi;
+- **50 m** - wyszukiwanie latarni w sąsiedztwie przejścia dla pieszych.
+
+#### Porównanie informacji OSM i GESUT
+
+Do porównania kompletności danych o oświetleniu wykorzystano skrypt `07_m2_gesut_jakosc.sql`.
+
+```powershell
+Get-Content .\sql\07_m2_gesut_jakosc.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Pierwsze zapytanie przypisało obiekty `highway` do pięciu kategorii na podstawie tagu `lit` w OSM oraz obecności punktu GESUT w odległości do 15 m.
+
+| Status informacji o oświetleniu | Liczba | Udział |
+|---|---:|---:|
+| `lit=yes` (OSM) | 1 635 | 32,0% |
+| Brak `lit` w OSM – punkt GESUT do 15 m | 2 169 | 42,4% |
+| `lit=no` w OSM – punkt GESUT do 15 m | 93 | 1,8% |
+| `lit=no` w OSM – brak punktu GESUT do 15 m | 13 | 0,3% |
+| Brak informacji w obu źródłach | 1 200 | 23,5% |
+| **Razem** | **5 110** | **100%** |
+
+W 2 169 przypadkach punkt GESUT uzupełnił brak informacji w OSM. Z kolei 93 obiekty wykazały rozbieżność między źródłami: tag `lit=no` w OSM, ale punkt GESUT w pobliżu drogi.
+
+Drugie zapytanie porównało dostępność informacji dla infrastruktury pieszej oraz jezdni i pozostałych dróg. Za dostępność informacji uznano obecność tagu `lit` w OSM lub punktu GESUT w odległości do 15 m.
+
+| Rodzaj drogi | Wszystkie | Informacja z OSM | Udział OSM | Informacja z OSM lub GESUT | Udział OSM lub GESUT |
+|---|---:|---:|---:|---:|---:|
+| Jezdnie i pozostałe | 1 615 | 437 | 27,1% | 1 244 | 77,0% |
+| Piesze | 3 495 | 1 304 | 37,3% | 2 666 | 76,3% |
+
+Po uwzględnieniu obu źródeł dostępność informacji wzrosła do około 76,5% analizowanych obiektów. Dla infrastruktury pieszej wzrost wyniósł z 37,3% do 76,3%, a dla jezdni i pozostałych dróg – z 27,1% do 77,0%.
+
+Dane GESUT znacząco uzupełniają informacje dostępne w OSM. Nie oznacza to jednak, że każdy odcinek z przypisanym punktem GESUT jest faktycznie oświetlony. W dalszej analizie należy zatem rozróżniać informacje pochodzące z OSM, powiązania przestrzenne z punktami GESUT oraz obiekty bez dostępnych danych.
 
 
 ## **Milestone 3 - modelowanie sieci i wyznaczanie tras**

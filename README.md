@@ -6,6 +6,8 @@ Celem projektu jest stworzenie prototypu systemu wspomagającego wyznaczanie tra
 
 Obszarem badawczym jest Miasteczko Studenckie AGH w Krakowie i jego najbliższe otoczenie. Analiza koncentruje się na identyfikacji przejść dla pieszych, dla których w danych OSM nie odnotowano latarni ulicznych w określonym promieniu, oraz na przygotowaniu danych do późniejszego wyznaczania tras uwzględniających poziom oświetlenia.
 
+Dane OSM zostały uzupełnione punktami latarni pozyskanymi przez ręczną digitalizację wizualizacji usług WMS GESUT. Na tej podstawie przygotowano klasyfikację odcinków sieci i eksperymentalne wagi wykorzystywane w algorytmie routingu.
+
 ## **Motywacja i uzasadnienie**
 
 Oświetlenie infrastruktury drogowej jest jednym z czynników wpływających na komfort i bezpieczeństwo pieszych, szczególnie po zmroku. Standardowe algorytmy wyznaczania tras pieszych koncentrują się przede wszystkim na długości drogi lub czasie przejścia, nie uwzględniając bezpośrednio informacji o oświetleniu poszczególnych odcinków i przejść.
@@ -93,6 +95,10 @@ smart_city/
 │   ├── 01_pgsnapshot_schema_0.6.sql
 │   └── 02_pgsnapshot_schema_0.6_linestring.sql
 │
+├── python/
+│   ├── import_graph.py
+│   └── update_routing_cost.py
+│ 
 ├── sql/
 │   ├── 00_weryfikacja_srodowiska.sql
 │   ├── 01_kontrola_danych.sql
@@ -101,15 +107,21 @@ smart_city/
 │   ├── 04_m2_indeksy_i_explain.sql
 │   ├── 05_m2_jakosc_lit.sql
 │   ├── 06_m2_porownanie_wynikow.sql
-│   └── 07_m2_gesut_jakosc.sql
+│   ├── 07_m2_gesut_jakosc.sql
+│   ├── 08_m3_siec_piesza.sql
+│   └── 09_m3_weryfikacja_grafu.sql
 │
 ├── docker-compose.yml
+├── requirements.txt
 └── README.md
 ```
 
-Katalog `data/` przeznaczony jest na pliki z danymi OSM, czyli obszar małopolski i kampusu AGH. Katalog `sql/` obejmuje zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę danych. Tworzą wymagane rozszerzenia oraz schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis. W przypadku istniejącego wolumenu skrypty inicjalizacyjne nie są wykonywane ponownie przy każdym uruchomieniu kontenera.
+Katalog `data/` przeznaczony jest na pliki z danymi OSM. Katalog `sql/` zawiera zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę i schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis.
 
-Katalog `docs/` przechowuje dokumentację wyników eksperymentów, w tym pełne plany wykonania zapytań oraz podsumowanie pomiarów Milestone 2. Punkty latarni pozyskane przez digitalizację są przechowywane w tabeli `gesut_latarnie` w bazie PostgreSQL.
+Katalog `python/` zawiera skrypty integrujące PostgreSQL z Memgraph. Katalog `docs/` przechowuje wyniki eksperymentów, plany wykonania zapytań i dokumentację routingu.
+
+Punkty latarni pozyskane przez digitalizację są przechowywane w tabeli `gesut_latarnie` w bazie PostgreSQL.
+
 
 ## **Konfiguracja środowiska**
 
@@ -130,6 +142,7 @@ Uruchomienie kontenerów z poziomu katalogu projektu:
 docker compose up -d    # Uruchomienie kontenerów z poziomu katalogu projektu
 docker compose ps       # Kontrola statusu usług
 python -m pip install -r requirements.txt # instalacja wymaganych bibliotek
+docker exec -it smartcity_postgis psql -U postgres -d osm # wejście do bazy przez terminal
 ```
 
 Środowisko obejmuje trzy usługi:
@@ -441,13 +454,14 @@ Dane GESUT znacząco uzupełniają informacje dostępne w OSM. Nie oznacza to je
 
 ## **Milestone 3 - modelowanie sieci i wyznaczanie tras**
 
-Celem trzeciego etapu jest zbudowanie grafu sieci pieszej w Memgraph na podstawie danych OSM, przeniesienie informacji o oświetleniu z PostGIS do Memgraph oraz wyznaczenie dwóch tras pomiędzy wybranymi punktami A i B:
+Celem trzeciego etapu jest zbudowanie grafu sieci pieszej w Memgraph na podstawie danych OSM, przeniesienie informacji o oświetleniu z PostGIS do Memgraph oraz wyznaczenie trzech tras pomiędzy wybranymi punktami A i B:
 - **najkrótszej** - minimalizującej długość drogi;
+- **trasa z podstawowymi wagami oświetlenia**;
 - **preferującej oświetlone odcinki** - minimalizującej długość z uwzględnieniem dodatkowego kosztu odcinków bez potwierdzonej informacji o oświetleniu.
 
 ### Model grafu
 
-Graf będzie reprezentował sieć pieszą jako skierowane relacje pomiędzy węzłami OSM. Każdy węzeł odpowiada punktowi OSM, a każda relacja - odcinkowi pomiędzy dwoma kolejnymi punktami tej samej drogi.
+Graf reprezentuje sieć pieszą jako skierowane relacje pomiędzy węzłami OSM. Każdy węzeł odpowiada punktowi OSM, a każda relacja `SEGMENT` - odcinkowi pomiędzy dwoma kolejnymi punktami tej samej drogi.
 
 **Węzeł `OSMNode`:**
 
@@ -466,20 +480,113 @@ Graf będzie reprezentował sieć pieszą jako skierowane relacje pomiędzy węz
 | `lit_status` | klasyfikacja informacji o oświetleniu |
 | `routing_cost` | koszt wykorzystywany przy wyznaczaniu trasy |
 
-Każda droga jest dzielona na odcinki pomiędzy kolejnymi węzłami OSM. Dzięki temu graf zachowuje topologię sieci, a routing może uwzględniać skrzyżowania i połączenia między drogami.
+Relacje są zapisywane kierunkowo zgodnie z kolejnością węzłów OSM. Zapytania `WSHORTEST` wykorzystane w eksperymencie stosują jednak wzorzec relacji bez określenia kierunku, dlatego dopuszczają przechodzenie połączeń w obu kierunkach.
+
+W obecnym modelu nie uwzględniono ograniczeń kierunkowych dla ruchu pieszego, np. `oneway:foot`.
 
 ### Przygotowanie odcinków w PostGIS
 
-Przed utworzeniem widoku należy sprawdzić strukturę tabeli `way_nodes`. Zapytanie korzysta z `way_id`, `node_id` i `sequence_id`, aby odtworzyć kolejność punktów w każdej drodze. W widoku `sql/08_m3_siec_piesza.sql` wykorzystywane są informacje z dwóch źródeł:
-- tag `lit` przypisany do drogi w OSM;
-- obecność punktu z tabeli `gesut_latarnie` w odległości do 15 m od odcinka.
+Do odtworzenia kolejności punktów wykorzystano tabelę `way_nodes` z kolumnami: `way_id`, `node_id`, `sequence_id`. Liczba rekordów `way_nodes`: **137 165**, a obiektów `ways` oznaczonych tagiem `highway`: **5 110**.
+
+Widok `v_m3_segments`, zdefiniowany w `sql/08_m3_siec_piesza.sql`, przygotowuje kolejne odcinki dróg. Wykorzystuje funkcję okienkową `LEAD()` do pobrania następnego węzła w obrębie tej samej drogi.
+
+Dla każdego odcinka obliczana jest długość w metrach w układzie EPSG:2180. Następnie przypisywany jest status oświetlenia na podstawie tagu `lit` w OSM i obecności punktu GESUT w odległości do 15 metrów.
+
+Utworzenie widoku:
 
 ```bash
 Get-Content .\sql\08_m3_siec_piesza.sql -Raw |
     docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
 ```
 
-Wartości `routing_cost` są początkowymi wagami eksperymentalnymi. Odcinki z informacją o oświetleniu otrzymują koszt równy długości, odcinki bez informacji - koszt podwyższony, a odcinki z `lit=no` bez pobliskiego punktu GESUT - koszt trzykrotnie większy. Wagi będą oceniane na podstawie uzyskanych tras.
+**Klasyfikacja odcinków**
+| Status | Warunek |
+|---|---|
+| `lit_yes_osm` | OSM zawiera `lit=yes` |
+| `lit_no_osm` | OSM zawiera `lit=no`, bez punktu GESUT w pobliżu |
+| `conflict_osm_no_gesut` | OSM zawiera `lit=no`, ale punkt GESUT znajduje się w pobliżu |
+| `gesut_nearby` | Brak tagu `lit` w OSM i punkt GESUT w odległości do 15 m |
+| `unknown` | Brak informacji w OSM i brak punktu GESUT w przyjętym promieniu |
+
+### Wyniki przygotowania sieci
+
+| Parametr | Wynik |
+|---|---:|
+| Odcinki sieci | 19 308 |
+| Różne drogi (`way_id`) | 4 827 |
+| Minimalna długość odcinka | 0,093 m |
+| Średnia długość odcinka | 9,09 m |
+| Maksymalna długość odcinka | 312,89 m |
+
+Rozkład statusów:
+
+| Status | Liczba odcinków | Udział |
+|---|---:|---:|
+| `lit_yes_osm` | 7 568 | 39,20% |
+| `gesut_nearby` | 6 493 | 33,63% |
+| `unknown` | 4 705 | 24,37% |
+| `lit_no_osm` | 279 | 1,44% |
+| `conflict_osm_no_gesut` | 263 | 1,36% |
+| **Razem** | **19 308** | **100%** |
+
+### Koszty routingu
+
+W pierwszym wariancie koszt relacji jest równy długości odcinka:
+
+\[
+C_1 = length_m
+\]
+
+W drugim wariancie zastosowano podstawowe wagi:
+
+| Status | Koszt |
+|---|---:|
+| `lit_yes_osm` | \(1.0 \cdot length_m\) |
+| `gesut_nearby` | \(1.0 \cdot length_m\) |
+| `unknown` | \(1.5 \cdot length_m\) |
+| `conflict_osm_no_gesut` | \(1.5 \cdot length_m\) |
+| `lit_no_osm` | \(3.0 \cdot length_m\) |
+
+Wartość `routing_cost` jest wagą eksperymentalną, a nie czasem przejścia ani rzeczywistą odległością.
+
+W celu sprawdzenia wpływu siły kar przygotowano dodatkowy widok `v_m3_segments_test` z wzmocnionymi wagami:
+
+```sql
+CREATE OR REPLACE VIEW v_m3_segments_test AS
+SELECT
+    *,
+    CASE
+        WHEN lit_status IN ('lit_yes_osm', 'gesut_nearby')
+            THEN length_m
+        WHEN lit_status = 'unknown'
+            THEN length_m * 5.0
+        WHEN lit_status = 'conflict_osm_no_gesut'
+            THEN length_m * 7.0
+        WHEN lit_status = 'lit_no_osm'
+            THEN length_m * 10.0
+        ELSE length_m
+    END AS routing_cost_test
+FROM v_m3_segments;
+```
+
+| Status | Koszt testowy |
+|---|---:|
+| `lit_yes_osm` | \(1.0 \cdot length_m\) |
+| `gesut_nearby` | \(1.0 \cdot length_m\) |
+| `unknown` | \(5.0 \cdot length_m\) |
+| `conflict_osm_no_gesut` | \(7.0 \cdot length_m\) |
+| `lit_no_osm` | \(10.0 \cdot length_m\) |
+
+Po utworzeniu widoku `v_m3_segments` skrypt `sql/09_m3_weryfikacja_grafu.sql` sprawdza poprawność danych przed ich importem do bazy grafowej. Weryfikuje on:
+- liczbę rekordów i rozkład statusów oświetlenia,
+- poprawność długości oraz kosztów przejścia,
+- brak pustych wartości (NULL) i unikalność identyfikatorów odcinków,
+- spójność węzłów początkowych i końcowych z tabelą nodes.
+
+```bash
+Get-Content .\sql\09_m3_weryfikacja_grafu.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
 
 ### Integracja PostGIS - Memgraph
 
@@ -489,7 +596,13 @@ Dane zostaną przeniesione do Memgraph za pomocą skryptu Python  `python/import
 python python/import_graph.py
 ```
 
-Skrypt buduje graf od początku, dlatego usuwa wcześniejsze węzły i relacje w bazie Memgraph. Należy uruchamiać go wyłącznie na bazie przeznaczonej dla tego projektu.
+Skrypt tworzy graf na podstawie widoku `v_m3_segments` z **17335 węzłami** i **19308 odcinkami**. Przed importem usuwa istniejące węzły i relacje, dlatego należy uruchamiać go wyłącznie na bazie przeznaczonej dla projektu. 
+
+Wartość `routing_cost_test` została przekazana do istniejących relacji za pomocą `python/update_routing_cost.py`. Skrypt odczytuje wartości z widoku `v_m3_segments_test` i aktualizuje **19308 relacji** na podstawie `edge_key`, bez ponownego importowania grafu. Wszystkie relacje otrzymały testową właściwość kosztu.
+
+```bash
+python python/update_routing_cost.py
+```
 
 ### Weryfikacja grafu
 
@@ -504,9 +617,27 @@ RETURN count(n) AS liczba_wezlow;
 MATCH ()-[r:SEGMENT]->()
 RETURN count(r) AS liczba_odcinkow;
 ```
-Dodatkowo można sprawdzić spójność sieci za pomocą algorytmu składowych spójnych z MAGE:
+
+| Element | PostgreSQL / widok | Memgraph |
+|---|---:|---:|
+| Węzły | 17 335 unikalnych punktów końcowych | 17 335 |
+| Odcinki / relacje | 19 308 | 19 308 |
+
+Rozkład statusów w Memgraph był zgodny z widokiem PostgreSQL:
+
+| Status | Liczba relacji |
+|---|---:|
+| `lit_yes_osm` | 7 568 |
+| `gesut_nearby` | 6 493 |
+| `unknown` | 4 705 |
+| `lit_no_osm` | 279 |
+| `conflict_osm_no_gesut` | 263 |
+
+Dodatkowo można sprawdzić spójność sieci za pomocą algorytmu składowych spójnych z MAGE `weakly_connected_components`. Pozwala to wykryć rozłączne części grafu i ocenić, czy sieć została poprawnie odtworzona.
 
 ```cypher
+CALL mg.load_all();
+
 CALL weakly_connected_components.get()
 YIELD node, component_id
 RETURN component_id, count(*) AS liczba_wezlow
@@ -514,83 +645,164 @@ ORDER BY liczba_wezlow DESC
 LIMIT 10;
 ```
 
-Pozwoli to wykryć rozłączne części grafu i ocenić, czy sieć została poprawnie odtworzona.
+Największa składowa zawierała **16 812 węzłów**, czyli około **97,0% wszystkich węzłów**. Pozostałe węzły należały do mniejszych składowych.
+
+Przed wyznaczeniem trasy sprawdzono, czy węzły początkowy i końcowy należą do tej samej składowej. Oba otrzymały `component_id = 0`, dlatego możliwe było wyznaczenie między nimi ścieżki.
 
 ### Wyznaczanie tras
 
-Do routingu wykorzystany zostanie algorytm ważonej najkrótszej ścieżki `WSHORTEST`, oparty na algorytmie Dijkstry. Memgraph pozwala wskazać właściwość relacji, która będzie interpretowana jako waga przejścia.
+Do routingu wykorzystano `WSHORTEST` – mechanizm ważonego wyszukiwania najkrótszej ścieżki w Memgraph. W zależności od wariantu jako wagę relacji wskazywano `length_m`, `routing_cost` lub `routing_cost_test`.
 
-**Trasa najkrótsza:**
+Wybrano następujące lokalizacje jako **punkt początkowy i końcowy**:
+| Punkt | Współrzędne | Najbliższy węzeł OSM | Odległość |
+|---|---|---:|---:|
+| AGH Rektorat | 50.0649424, 19.9231884 | 2401456309 | 8,24 m |
+| Dom Studencki DS1 Olimp | 50.069027, 19.904224 | 9788952915 | 16,64 m |
 
-```cypher
-MATCH path =
-    (s:OSMNode {osm_id: $start})-
-    [rels:SEGMENT *WSHORTEST (r, n | r.length_m) total_weight]-
-    (t:OSMNode {osm_id: $end})
+Współrzędne dopasowano do najbliższych węzłów sieci pieszej. Odległości oznaczają odległość punktu wskazanego przez użytkownika od wybranego węzła grafu.
 
-RETURN
-    [n IN nodes(path) | n.osm_id] AS node_ids,
-    reduce(
-        total = 0.0,
-        r IN relationships(path) |
-        total + r.length_m
-    ) AS length_m,
-    total_weight AS routing_cost;
-```
+#### Wariant 1 - najkrótsza trasa
 
-**Trasa preferująca oświetlone odcinki:**
+W pierwszym wariancie minimalizowano sumę długości relacji:
 
 ```cypher
-MATCH path =
-    (s:OSMNode {osm_id: $start})-
-    [rels:SEGMENT *WSHORTEST (r, n | r.routing_cost) total_weight]-
-    (t:OSMNode {osm_id: $end})
-
+MATCH (start:OSMNode {osm_id: 2401456309}),
+      (finish:OSMNode {osm_id: 9788952915})
+MATCH path = (start)-[relationships:SEGMENT *WSHORTEST
+    (r, n | r.length_m) total_cost]-(finish)
 RETURN
-    [n IN nodes(path) | n.osm_id] AS node_ids,
+    path,
+    total_cost AS dlugosc_kosztowa_m,
+    size(relationships) AS liczba_odcinkow,
     reduce(
         total = 0.0,
-        r IN relationships(path) |
-        total + r.length_m
-    ) AS length_m,
-    total_weight AS routing_cost;
+        r IN relationships | total + r.length_m
+    ) AS dlugosc_trasy_m;
 ```
 
-W obu zapytaniach punkty początkowy i końcowy są identyfikowane przez `osm_id`. Dla każdego testu należy wybrać węzły należące do zaimportowanej sieci pieszej.
+| Parametr | Wartość |
+|---|---:|
+| Długość trasy | 1 613,67 m |
+| Liczba odcinków | 125 |
+| Liczba węzłów na ścieżce | 126 |
 
-### Porównanie tras
+#### Wariant 2 – trasa z podstawowymi wagami oświetlenia
 
-Dla obu wariantów należy zapisać:
+W drugim wariancie minimalizowano sumę `routing_cost`:
 
-| Parametr | Trasa najkrótsza | Trasa preferująca oświetlenie |
-|---|---:|---:|
-| Długość [m] | wynik | wynik |
-| Koszt routingu | wynik | wynik |
-| Liczba odcinków | wynik | wynik |
-| Liczba odcinków `lit_yes_osm` | wynik | wynik |
-| Liczba odcinków `gesut_nearby` | wynik | wynik |
-| Liczba odcinków `lit_no_osm` | wynik | wynik |
-| Liczba odcinków `unknown` | wynik | wynik |
+```cypher
+MATCH (start:OSMNode {osm_id: 2401456309}),
+      (finish:OSMNode {osm_id: 9788952915})
+MATCH path = (start)-[relationships:SEGMENT *WSHORTEST
+    (r, n | r.routing_cost) total_cost]-(finish)
+RETURN
+    path,
+    total_cost AS koszt_trasy,
+    size(relationships) AS liczba_odcinkow,
+    reduce(
+        total = 0.0,
+        r IN relationships | total + r.length_m
+    ) AS rzeczywista_dlugosc_m,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'lit_yes_osm' THEN 1 ELSE 0 END
+    ) AS lit_yes,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'gesut_nearby' THEN 1 ELSE 0 END
+    ) AS gesut_nearby,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'unknown' THEN 1 ELSE 0 END
+    ) AS unknown,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status IN
+            ['lit_no_osm', 'conflict_osm_no_gesut']
+            THEN 1 ELSE 0 END
+    ) AS no_or_conflict;
+```
 
-Wydłużenie trasy można obliczyć według wzoru:
+| Parametr | Wartość |
+|---|---:|
+| Długość fizyczna | 1 613,67 m |
+| Koszt routingu | 1 623,23 |
+| Liczba odcinków | 125 |
+| `lit_yes_osm` | 118 |
+| `gesut_nearby` | 5 |
+| `unknown` | 2 |
+| `lit_no_osm` lub konflikt | 0 |
 
-\[
-\text{wydłużenie} =
-\frac{L_{\text{oświetlona}}-L_{\text{najkrótsza}}}
-{L_{\text{najkrótsza}}}\cdot 100\%
-\]
+#### Wariant 3 – trasa ze wzmocnionymi karami
 
-Pozwoli to ocenić, jaki koszt długości trasy wiąże się z preferowaniem odcinków posiadających informację o oświetleniu.
+W trzecim wariancie wykorzystano testową właściwość `routing_cost_test`, w której zwiększono koszty odcinków z brakiem lub negatywną informacją o oświetleniu. Zapytanie ma taką samą strukturę jak w wariancie drugim, ale jako wagę wykorzystuje `r.routing_cost_test`:
 
-### Rezultat Milestone 3
+```cypher
+MATCH (start:OSMNode {osm_id: 2401456309}),
+      (finish:OSMNode {osm_id: 9788952915})
+MATCH path = (start)-[relationships:SEGMENT *WSHORTEST
+    (r, n | r.routing_cost_test) total_cost]-(finish)
+RETURN
+    path,
+    total_cost AS koszt_trasy,
+    size(relationships) AS liczba_odcinkow,
+    reduce(
+        total = 0.0,
+        r IN relationships | total + r.length_m
+    ) AS rzeczywista_dlugosc_m,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'lit_yes_osm' THEN 1 ELSE 0 END
+    ) AS lit_yes,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'gesut_nearby' THEN 1 ELSE 0 END
+    ) AS gesut_nearby,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status = 'unknown' THEN 1 ELSE 0 END
+    ) AS unknown,
+    reduce(
+        total = 0,
+        r IN relationships |
+        total + CASE WHEN r.lit_status IN
+            ['lit_no_osm', 'conflict_osm_no_gesut']
+            THEN 1 ELSE 0 END
+    ) AS no_or_conflict;
+```
 
-Milestone 3 zostanie uznany za zakończony po:
-1. utworzeniu grafu sieci pieszej w Memgraph;
-2. przeniesieniu informacji o oświetleniu z PostGIS;
-3. weryfikacji liczby węzłów, odcinków i spójności grafu;
-4. wyznaczeniu tras A→B dla dwóch wariantów wag;
-5. zapisaniu długości, kosztów i składu obu tras;
-6. przygotowaniu danych tras do wizualizacji w QGIS.
+| Parametr | Wartość |
+|---|---:|
+| Długość fizyczna | 1 613,67 m |
+| Koszt routingu | 1 690,17 |
+| Liczba odcinków | 125 |
+| `lit_yes_osm` | 118 |
+| `gesut_nearby` | 5 |
+| `unknown` | 2 |
+| `lit_no_osm` lub konflikt | 0 |
+
+### Porównanie wyników routingu
+
+Wszystkie trzy warianty zwróciły tę samą trasę. Zmiana wag nie spowodowała wyboru innego przebiegu, ponieważ najkrótsza trasa już zawierała 118 odcinków `lit_yes_osm`, 5 odcinków `gesut_nearby` i tylko 2 odcinki `unknown`. Nie zawierała odcinków sklasyfikowanych jako `lit_no_osm` lub konflikt.
+
+| Parametr | Najkrótsza trasa | Podstawowe wagi | Wzmocnione wagi |
+|---|---:|---:|---:|
+| Długość fizyczna [m] | 1 613,67 | 1 613,67 | 1 613,67 |
+| Koszt routingu | 1 613,67 | 1 623,23 | 1 690,17 |
+| Liczba odcinków | 125 | 125 | 125 |
+| `lit_yes_osm` | 118 | 118 | 118 |
+| `gesut_nearby` | 5 | 5 | 5 |
+| `unknown` | 2 | 2 | 2 |
+| `lit_no_osm` lub konflikt | 0 | 0 | 0 |
+
+Zwiększenie kar wpłynęło na wartość funkcji kosztu, ale nie zmieniło wybranej ścieżki. Koszt wzrósł z 1 623,23 do 1 690,17, podczas gdy długość fizyczna pozostała równa 1 613,67 m. W badanym przypadku wariant najkrótszy już prowadził przez odcinki z informacją o oświetleniu lub z punktem GESUT w pobliżu.
 
 
 ## **Milestone 4 - porównanie podejść i wizualizacja**
@@ -600,6 +812,7 @@ Milestone 4 będzie obejmował przede wszystkim porównanie routingu w Memgraph 
 Planowane jest porównanie możliwości wyznaczania tras z wykorzystaniem Memgraph i podejścia opartego na pgRouting. Analiza będzie uwzględniać poprawność wyników, czas wykonania oraz złożoność implementacji.
 
 Wizualizacja w QGIS umożliwi przedstawienie:
+- danych tras do wizualizacji w QGIS.
 - sieci pieszej,
 - przejść bez zmapowanych latarni w promieniu 50 metrów,
 - informacji o oświetleniu odcinków,

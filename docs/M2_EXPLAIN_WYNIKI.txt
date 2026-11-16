@@ -1,35 +1,33 @@
 DROP INDEX
 DROP INDEX
-NOTICE:  index "idx_nodes_geom_geography_gist" does not exist, skipping
-NOTICE:  index "idx_nodes_geom_2180_gist" does not exist, skipping
 ANALYZE
 A. GEOGRAPHY - pomiar przed indeksem funkcyjnym
                                                                                                                                              QUERY PLAN                                                                                                                                              
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Gather  (cost=1000.00..2305431.54 rows=447 width=8) (actual time=195.321..896.246 rows=103 loops=1)
+ Gather  (cost=1000.00..2322938.25 rows=450 width=8) (actual time=139.714..806.313 rows=103 loops=1)
    Workers Planned: 1
    Workers Launched: 1
    Buffers: shared hit=244993
-   ->  Nested Loop Anti Join  (cost=0.00..2304386.84 rows=263 width=8) (actual time=212.201..875.681 rows=52 loops=2)
+   ->  Nested Loop Anti Join  (cost=0.00..2321893.25 rows=265 width=8) (actual time=145.369..788.906 rows=52 loops=2)
          Join Filter: st_dwithin((c.geom)::geography, (l.geom)::geography, '50'::double precision, true)
          Rows Removed by Join Filter: 89950
          Buffers: shared hit=244993
-         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=263 width=40) (actual time=155.726..161.912 rows=173 loops=2)
+         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=265 width=40) (actual time=120.406..126.875 rows=173 loops=2)
                Filter: ((geom && '0103000020E610000001000000050000001283C0CAA1E533400E2DB29DEF0749401283C0CAA1E53340D34D6210580949405A643BDF4FED3340D34D6210580949405A643BDF4FED33400E2DB29DEF0749401283C0CAA1E533400E2DB29DEF074940'::geometry) AND ((tags -> 'highway'::text) = 'crossing'::text))
                Rows Removed by Filter: 47860
                Buffers: shared hit=1305
-         ->  Seq Scan on nodes l  (cost=0.00..2746.01 rows=480 width=32) (actual time=0.147..3.306 rows=521 loops=346)
+         ->  Seq Scan on nodes l  (cost=0.00..2746.01 rows=480 width=32) (actual time=0.136..3.085 rows=521 loops=346)
                Filter: ((tags -> 'highway'::text) = 'street_lamp'::text)
                Rows Removed by Filter: 50708
                Buffers: shared hit=243120
  Planning:
    Buffers: shared hit=98
- Planning Time: 2.954 ms
+ Planning Time: 0.408 ms
  JIT:
    Functions: 18
    Options: Inlining true, Optimization true, Expressions true, Deforming true
-   Timing: Generation 1.512 ms, Inlining 100.867 ms, Optimization 109.322 ms, Emission 101.210 ms, Total 312.911 ms
- Execution Time: 989.744 ms
+   Timing: Generation 1.156 ms, Inlining 92.416 ms, Optimization 91.129 ms, Emission 57.264 ms, Total 241.964 ms
+ Execution Time: 819.270 ms
 (24 rows)
 
 B. Indeks GiST dla wyrazenia geography
@@ -37,52 +35,52 @@ CREATE INDEX
 ANALYZE
                                                                                                                                              QUERY PLAN                                                                                                                                              
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Gather  (cost=1000.41..40430.49 rows=449 width=8) (actual time=0.602..52.121 rows=103 loops=1)
+ Gather  (cost=1000.41..40439.12 rows=448 width=8) (actual time=0.476..49.144 rows=103 loops=1)
    Workers Planned: 1
    Workers Launched: 1
-   Buffers: shared hit=34072
-   ->  Nested Loop Anti Join  (cost=0.41..39385.59 rows=264 width=8) (actual time=0.401..33.936 rows=52 loops=2)
-         Buffers: shared hit=34072
-         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=264 width=40) (actual time=0.014..7.921 rows=173 loops=2)
+   Buffers: shared hit=31315
+   ->  Nested Loop Anti Join  (cost=0.41..39394.32 rows=264 width=8) (actual time=5.338..31.846 rows=52 loops=2)
+         Buffers: shared hit=31315
+         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=264 width=40) (actual time=0.029..7.955 rows=173 loops=2)
                Filter: ((geom && '0103000020E610000001000000050000001283C0CAA1E533400E2DB29DEF0749401283C0CAA1E53340D34D6210580949405A643BDF4FED3340D34D6210580949405A643BDF4FED33400E2DB29DEF0749401283C0CAA1E533400E2DB29DEF074940'::geometry) AND ((tags -> 'highway'::text) = 'crossing'::text))
                Rows Removed by Filter: 47860
                Buffers: shared hit=1305
-         ->  Index Scan using idx_nodes_geom_geography_gist on nodes l  (cost=0.41..140.49 rows=1 width=32) (actual time=0.149..0.149 rows=1 loops=346)
+         ->  Index Scan using idx_nodes_geom_geography_gist on nodes l  (cost=0.41..140.52 rows=1 width=32) (actual time=0.137..0.137 rows=1 loops=346)
                Index Cond: ((geom)::geography && _st_expand((c.geom)::geography, '50'::double precision))
                Filter: (((tags -> 'highway'::text) = 'street_lamp'::text) AND st_dwithin((c.geom)::geography, (geom)::geography, '50'::double precision, true))
-               Rows Removed by Filter: 270
-               Buffers: shared hit=32767
+               Rows Removed by Filter: 259
+               Buffers: shared hit=30010
  Planning:
-   Buffers: shared hit=41 read=7
- Planning Time: 1.706 ms
- Execution Time: 52.194 ms
+   Buffers: shared hit=50
+ Planning Time: 0.359 ms
+ Execution Time: 49.197 ms
 (19 rows)
 
 C. EPSG:2180 - pomiar przed indeksem funkcyjnym
                                                                                                                                              QUERY PLAN                                                                                                                                              
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Gather  (cost=1000.00..5481551.35 rows=449 width=8) (actual time=105.581..804.811 rows=103 loops=1)
+ Gather  (cost=1000.00..5481551.25 rows=448 width=8) (actual time=119.063..787.378 rows=103 loops=1)
    Workers Planned: 1
    Workers Launched: 1
-   Buffers: shared hit=244903 read=2
-   ->  Nested Loop Anti Join  (cost=0.00..5480506.45 rows=264 width=8) (actual time=135.366..789.853 rows=52 loops=2)
+   Buffers: shared hit=244905
+   ->  Nested Loop Anti Join  (cost=0.00..5480506.45 rows=264 width=8) (actual time=144.951..767.860 rows=52 loops=2)
          Join Filter: st_dwithin(st_transform(c.geom, 2180), st_transform(l.geom, 2180), '50'::double precision)
          Rows Removed by Join Filter: 89950
-         Buffers: shared hit=244903 read=2
-         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=264 width=40) (actual time=97.490..105.099 rows=173 loops=2)
+         Buffers: shared hit=244905
+         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=264 width=40) (actual time=120.209..126.217 rows=173 loops=2)
                Filter: ((geom && '0103000020E610000001000000050000001283C0CAA1E533400E2DB29DEF0749401283C0CAA1E53340D34D6210580949405A643BDF4FED3340D34D6210580949405A643BDF4FED33400E2DB29DEF0749401283C0CAA1E533400E2DB29DEF074940'::geometry) AND ((tags -> 'highway'::text) = 'crossing'::text))
                Rows Removed by Filter: 47860
                Buffers: shared hit=1305
-         ->  Seq Scan on nodes l  (cost=0.00..2746.01 rows=480 width=32) (actual time=0.141..3.342 rows=521 loops=346)
+         ->  Seq Scan on nodes l  (cost=0.00..2746.01 rows=480 width=32) (actual time=0.135..3.135 rows=521 loops=346)
                Filter: ((tags -> 'highway'::text) = 'street_lamp'::text)
                Rows Removed by Filter: 50708
                Buffers: shared hit=243120
- Planning Time: 0.206 ms
+ Planning Time: 0.156 ms
  JIT:
    Functions: 18
    Options: Inlining true, Optimization true, Expressions true, Deforming true
-   Timing: Generation 1.115 ms, Inlining 49.086 ms, Optimization 90.940 ms, Emission 54.998 ms, Total 196.138 ms
- Execution Time: 805.613 ms
+   Timing: Generation 1.628 ms, Inlining 72.870 ms, Optimization 112.545 ms, Emission 54.993 ms, Total 242.035 ms
+ Execution Time: 788.179 ms
 (22 rows)
 
 D. Indeks GiST dla geometrii przetransformowanej do EPSG:2180
@@ -90,28 +88,28 @@ CREATE INDEX
 ANALYZE
                                                                                                                                              QUERY PLAN                                                                                                                                              
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Gather  (cost=1012.90..109997.89 rows=450 width=8) (actual time=6.171..54.848 rows=103 loops=1)
+ Gather  (cost=1012.90..109609.76 rows=448 width=8) (actual time=5.659..52.456 rows=103 loops=1)
    Workers Planned: 1
    Workers Launched: 1
    Buffers: shared hit=48451 read=386
-   ->  Nested Loop Anti Join  (cost=12.90..108952.89 rows=265 width=8) (actual time=15.819..40.161 rows=52 loops=2)
+   ->  Nested Loop Anti Join  (cost=12.90..108564.96 rows=264 width=8) (actual time=14.228..36.908 rows=52 loops=2)
          Buffers: shared hit=48451 read=386
-         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=265 width=40) (actual time=5.927..13.262 rows=173 loops=2)
+         ->  Parallel Seq Scan on nodes c  (cost=0.00..2293.93 rows=264 width=40) (actual time=5.195..12.272 rows=173 loops=2)
                Filter: ((geom && '0103000020E610000001000000050000001283C0CAA1E533400E2DB29DEF0749401283C0CAA1E53340D34D6210580949405A643BDF4FED3340D34D6210580949405A643BDF4FED33400E2DB29DEF0749401283C0CAA1E533400E2DB29DEF074940'::geometry) AND ((tags -> 'highway'::text) = 'crossing'::text))
                Rows Removed by Filter: 47860
                Buffers: shared hit=1305
-         ->  Index Scan using idx_nodes_geom_2180_gist on nodes l  (cost=12.90..402.48 rows=1 width=32) (actual time=0.099..0.099 rows=1 loops=346)
+         ->  Index Scan using idx_nodes_geom_2180_gist on nodes l  (cost=12.90..402.53 rows=1 width=32) (actual time=0.091..0.091 rows=1 loops=346)
                Index Cond: (st_transform(geom, 2180) && st_expand(st_transform(c.geom, 2180), '50'::double precision))
                Filter: (((tags -> 'highway'::text) = 'street_lamp'::text) AND st_dwithin(st_transform(c.geom, 2180), st_transform(geom, 2180), '50'::double precision))
                Rows Removed by Filter: 204
                Buffers: shared hit=46721 read=386
  Planning:
-   Buffers: shared hit=27 read=1
- Planning Time: 0.336 ms
+   Buffers: shared hit=31
+ Planning Time: 0.288 ms
  JIT:
    Functions: 18
    Options: Inlining false, Optimization false, Expressions true, Deforming true
-   Timing: Generation 1.588 ms, Inlining 0.000 ms, Optimization 0.651 ms, Emission 11.194 ms, Total 13.434 ms
- Execution Time: 55.598 ms
+   Timing: Generation 1.571 ms, Inlining 0.000 ms, Optimization 0.697 ms, Emission 9.685 ms, Total 11.953 ms
+ Execution Time: 53.408 ms
 (23 rows)
 

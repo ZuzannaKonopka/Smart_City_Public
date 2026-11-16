@@ -129,6 +129,7 @@ Uruchomienie kontenerów z poziomu katalogu projektu:
 ```bash
 docker compose up -d    # Uruchomienie kontenerów z poziomu katalogu projektu
 docker compose ps       # Kontrola statusu usług
+python -m pip install -r requirements.txt # instalacja wymaganych bibliotek
 ```
 
 Środowisko obejmuje trzy usługi:
@@ -302,10 +303,10 @@ W obu wariantach przed utworzeniem indeksu planer wykorzystywał skanowanie sekw
 
 | Wariant | Wykorzystanie indeksu GiST | Execution Time |
 |---|---|---:|
-| `geography` – przed utworzeniem indeksu | Nie | 989,744 ms |
-| `geography` – po utworzeniu indeksu | Tak | 52,194 ms |
-| EPSG:2180 – przed utworzeniem indeksu | Nie | 805,613 ms |
-| EPSG:2180 – po utworzeniu indeksu | Tak | 55,598 ms |
+| `geography` - przed utworzeniem indeksu | Nie | 989,744 ms |
+| `geography` - po utworzeniu indeksu | Tak | 52,194 ms |
+| EPSG:2180 - przed utworzeniem indeksu | Nie | 805,613 ms |
+| EPSG:2180 - po utworzeniu indeksu | Tak | 55,598 ms |
 
 Po utworzeniu indeksów funkcyjnych GiST w planach pojawił się `Index Scan`, a samo wykorzystanie indeksów ograniczyło liczbę operacji przestrzennych i znacząco skróciło czas wykonania zapytań.
 - Dla wariantu `geography`: `idx_nodes_geom_geography_gist` i czas wykonania zmniejszył się z 989,744 ms do 52,194 ms, czyli około 18,97-krotnie. 
@@ -380,9 +381,9 @@ Brak tagu `lit` nie jest równoważny wartości `lit=no`. Oznacza jedynie, że w
 Analiza tagu lit wykazała braki informacji o oświetleniu w danych OSM. W celu ich uzupełnienia przeanalizowano dwa źródła danych przestrzennych: **GESUT (Geodezyjna Ewidencja Sieci Uzbrojenia Terenu)**, zawierający informacje o sieciach uzbrojenia i związanych z nimi urządzeniach, oraz **BDOT500**, obejmujący obiekty topograficzne.
 
 Do dalszej analizy wybrano GESUT, ponieważ zawiera informacje o infrastrukturze elektroenergetycznej, w tym urządzeniach oświetleniowych. Wykorzystano dwie usługi mapowe:
-1. **Krajowa Integracja Uzbrojenia Terenu (KIUT) – GUGiK:**  
+1. **Krajowa Integracja Uzbrojenia Terenu (KIUT) - GUGiK:**  
    [https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaUzbrojeniaTerenu](https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaUzbrojeniaTerenu)
-2. **GESUT – Małopolska Infrastruktura Informacji Przestrzennej (MSIP Kraków):**  
+2. **GESUT - Małopolska Infrastruktura Informacji Przestrzennej (MSIP Kraków):**  
    [https://geodezja.eco.um.krakow.pl/cgi-bin/krakow-gesut](https://geodezja.eco.um.krakow.pl/cgi-bin/krakow-gesut)
 
 Usługi prezentowały pokrywające się dane, dlatego nie traktowano ich jako dwóch niezależnych zbiorów. Ponieważ udostępniają dane w formie mapowej (WMS), lokalizacje latarni odczytano i zwektoryzowano ręcznie w QGIS, zapisując je w tabeli gesut_latarnie w bazie PostGIS.
@@ -409,7 +410,7 @@ Próg 15 metrów pełni inną funkcję niż zastosowane wcześniej 50 metrów:
 
 Do porównania kompletności danych o oświetleniu wykorzystano skrypt `07_m2_gesut_jakosc.sql`.
 
-```powershell
+```bash
 Get-Content .\sql\07_m2_gesut_jakosc.sql -Raw |
     docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
 ```
@@ -419,9 +420,9 @@ Pierwsze zapytanie przypisało obiekty `highway` do pięciu kategorii na podstaw
 | Status informacji o oświetleniu | Liczba | Udział |
 |---|---:|---:|
 | `lit=yes` (OSM) | 1 635 | 32,0% |
-| Brak `lit` w OSM – punkt GESUT do 15 m | 2 169 | 42,4% |
-| `lit=no` w OSM – punkt GESUT do 15 m | 93 | 1,8% |
-| `lit=no` w OSM – brak punktu GESUT do 15 m | 13 | 0,3% |
+| Brak `lit` w OSM - punkt GESUT do 15 m | 2 169 | 42,4% |
+| `lit=no` w OSM - punkt GESUT do 15 m | 93 | 1,8% |
+| `lit=no` w OSM - brak punktu GESUT do 15 m | 13 | 0,3% |
 | Brak informacji w obu źródłach | 1 200 | 23,5% |
 | **Razem** | **5 110** | **100%** |
 
@@ -434,26 +435,167 @@ Drugie zapytanie porównało dostępność informacji dla infrastruktury pieszej
 | Jezdnie i pozostałe | 1 615 | 437 | 27,1% | 1 244 | 77,0% |
 | Piesze | 3 495 | 1 304 | 37,3% | 2 666 | 76,3% |
 
-Po uwzględnieniu obu źródeł dostępność informacji wzrosła do około 76,5% analizowanych obiektów. Dla infrastruktury pieszej wzrost wyniósł z 37,3% do 76,3%, a dla jezdni i pozostałych dróg – z 27,1% do 77,0%.
+Po uwzględnieniu obu źródeł dostępność informacji wzrosła do około 76,5% analizowanych obiektów. Dla infrastruktury pieszej wzrost wyniósł z 37,3% do 76,3%, a dla jezdni i pozostałych dróg - z 27,1% do 77,0%.
 
 Dane GESUT znacząco uzupełniają informacje dostępne w OSM. Nie oznacza to jednak, że każdy odcinek z przypisanym punktem GESUT jest faktycznie oświetlony. W dalszej analizie należy zatem rozróżniać informacje pochodzące z OSM, powiązania przestrzenne z punktami GESUT oraz obiekty bez dostępnych danych.
 
-
 ## **Milestone 3 - modelowanie sieci i wyznaczanie tras**
 
-Celem trzeciego etapu będzie przygotowanie grafowej reprezentacji sieci pieszej na podstawie danych OpenStreetMap oraz integracja wyników analizy przestrzennej z bazą Memgraph.
+Celem trzeciego etapu jest zbudowanie grafu sieci pieszej w Memgraph na podstawie danych OSM, przeniesienie informacji o oświetleniu z PostGIS do Memgraph oraz wyznaczenie dwóch tras pomiędzy wybranymi punktami A i B:
+- **najkrótszej** - minimalizującej długość drogi;
+- **preferującej oświetlone odcinki** - minimalizującej długość z uwzględnieniem dodatkowego kosztu odcinków bez potwierdzonej informacji o oświetleniu.
 
-Sieć zostanie odwzorowana w postaci węzłów reprezentujących punkty infrastruktury oraz relacji odpowiadających odcinkom możliwym do pokonania przez pieszych. Informacje o oświetleniu będą wykorzystywane do przypisywania dodatkowego kosztu przejścia.
+### Model grafu
 
-Planowane jest porównanie:
-- trasy najkrótszej,
-- trasy uwzględniającej dodatkowy koszt odcinków o niekorzystnej informacji o oświetleniu.
+Graf będzie reprezentował sieć pieszą jako skierowane relacje pomiędzy węzłami OSM. Każdy węzeł odpowiada punktowi OSM, a każda relacja - odcinkowi pomiędzy dwoma kolejnymi punktami tej samej drogi.
 
-Warstwa integracyjna w Pythonie będzie odpowiadać za przekazywanie informacji pomiędzy PostGIS i Memgraph.
+**Węzeł `OSMNode`:**
+
+| Właściwość | Znaczenie |
+|---|---|
+| `osm_id` | identyfikator węzła OSM |
+| `lon`, `lat` | współrzędne geograficzne |
+
+**Relacja `SEGMENT`:**
+
+| Właściwość | Znaczenie |
+|---|---|
+| `edge_key` | identyfikator odcinka (`way_id` + kolejność) |
+| `way_id` | identyfikator drogi OSM |
+| `length_m` | długość odcinka w metrach |
+| `lit_status` | klasyfikacja informacji o oświetleniu |
+| `routing_cost` | koszt wykorzystywany przy wyznaczaniu trasy |
+
+Każda droga jest dzielona na odcinki pomiędzy kolejnymi węzłami OSM. Dzięki temu graf zachowuje topologię sieci, a routing może uwzględniać skrzyżowania i połączenia między drogami.
+
+### Przygotowanie odcinków w PostGIS
+
+Przed utworzeniem widoku należy sprawdzić strukturę tabeli `way_nodes`. Zapytanie korzysta z `way_id`, `node_id` i `sequence_id`, aby odtworzyć kolejność punktów w każdej drodze. W widoku `sql/08_m3_siec_piesza.sql` wykorzystywane są informacje z dwóch źródeł:
+- tag `lit` przypisany do drogi w OSM;
+- obecność punktu z tabeli `gesut_latarnie` w odległości do 15 m od odcinka.
+
+```bash
+Get-Content .\sql\08_m3_siec_piesza.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+Wartości `routing_cost` są początkowymi wagami eksperymentalnymi. Odcinki z informacją o oświetleniu otrzymują koszt równy długości, odcinki bez informacji - koszt podwyższony, a odcinki z `lit=no` bez pobliskiego punktu GESUT - koszt trzykrotnie większy. Wagi będą oceniane na podstawie uzyskanych tras.
+
+### Integracja PostGIS - Memgraph
+
+Dane zostaną przeniesione do Memgraph za pomocą skryptu Python  `python/import_graph.py`. Do połączenia z PostgreSQL zostanie wykorzystany `psycopg2`, a do komunikacji z Memgraph - sterownik Python obsługujący protokół Bolt.
+
+```bash 
+python python/import_graph.py
+```
+
+Skrypt buduje graf od początku, dlatego usuwa wcześniejsze węzły i relacje w bazie Memgraph. Należy uruchamiać go wyłącznie na bazie przeznaczonej dla tego projektu.
+
+### Weryfikacja grafu
+
+Po imporcie należy sprawdzić liczbę węzłów i relacji:
+
+```cypher
+MATCH (n:OSMNode)
+RETURN count(n) AS liczba_wezlow;
+```
+
+```cypher
+MATCH ()-[r:SEGMENT]->()
+RETURN count(r) AS liczba_odcinkow;
+```
+Dodatkowo można sprawdzić spójność sieci za pomocą algorytmu składowych spójnych z MAGE:
+
+```cypher
+CALL weakly_connected_components.get()
+YIELD node, component_id
+RETURN component_id, count(*) AS liczba_wezlow
+ORDER BY liczba_wezlow DESC
+LIMIT 10;
+```
+
+Pozwoli to wykryć rozłączne części grafu i ocenić, czy sieć została poprawnie odtworzona.
+
+### Wyznaczanie tras
+
+Do routingu wykorzystany zostanie algorytm ważonej najkrótszej ścieżki `WSHORTEST`, oparty na algorytmie Dijkstry. Memgraph pozwala wskazać właściwość relacji, która będzie interpretowana jako waga przejścia.
+
+**Trasa najkrótsza:**
+
+```cypher
+MATCH path =
+    (s:OSMNode {osm_id: $start})-
+    [rels:SEGMENT *WSHORTEST (r, n | r.length_m) total_weight]-
+    (t:OSMNode {osm_id: $end})
+
+RETURN
+    [n IN nodes(path) | n.osm_id] AS node_ids,
+    reduce(
+        total = 0.0,
+        r IN relationships(path) |
+        total + r.length_m
+    ) AS length_m,
+    total_weight AS routing_cost;
+```
+
+**Trasa preferująca oświetlone odcinki:**
+
+```cypher
+MATCH path =
+    (s:OSMNode {osm_id: $start})-
+    [rels:SEGMENT *WSHORTEST (r, n | r.routing_cost) total_weight]-
+    (t:OSMNode {osm_id: $end})
+
+RETURN
+    [n IN nodes(path) | n.osm_id] AS node_ids,
+    reduce(
+        total = 0.0,
+        r IN relationships(path) |
+        total + r.length_m
+    ) AS length_m,
+    total_weight AS routing_cost;
+```
+
+W obu zapytaniach punkty początkowy i końcowy są identyfikowane przez `osm_id`. Dla każdego testu należy wybrać węzły należące do zaimportowanej sieci pieszej.
+
+### Porównanie tras
+
+Dla obu wariantów należy zapisać:
+
+| Parametr | Trasa najkrótsza | Trasa preferująca oświetlenie |
+|---|---:|---:|
+| Długość [m] | wynik | wynik |
+| Koszt routingu | wynik | wynik |
+| Liczba odcinków | wynik | wynik |
+| Liczba odcinków `lit_yes_osm` | wynik | wynik |
+| Liczba odcinków `gesut_nearby` | wynik | wynik |
+| Liczba odcinków `lit_no_osm` | wynik | wynik |
+| Liczba odcinków `unknown` | wynik | wynik |
+
+Wydłużenie trasy można obliczyć według wzoru:
+
+\[
+\text{wydłużenie} =
+\frac{L_{\text{oświetlona}}-L_{\text{najkrótsza}}}
+{L_{\text{najkrótsza}}}\cdot 100\%
+\]
+
+Pozwoli to ocenić, jaki koszt długości trasy wiąże się z preferowaniem odcinków posiadających informację o oświetleniu.
+
+### Rezultat Milestone 3
+
+Milestone 3 zostanie uznany za zakończony po:
+1. utworzeniu grafu sieci pieszej w Memgraph;
+2. przeniesieniu informacji o oświetleniu z PostGIS;
+3. weryfikacji liczby węzłów, odcinków i spójności grafu;
+4. wyznaczeniu tras A→B dla dwóch wariantów wag;
+5. zapisaniu długości, kosztów i składu obu tras;
+6. przygotowaniu danych tras do wizualizacji w QGIS.
+
 
 ## **Milestone 4 - porównanie podejść i wizualizacja**
 
-Ostatni etap obejmie ocenę zastosowanego rozwiązania oraz prezentację wyników na mapie.
+Milestone 4 będzie obejmował przede wszystkim porównanie routingu w Memgraph z rozwiązaniem opartym na pgRouting, końcową wizualizację wyników w QGIS oraz podsumowanie ograniczeń i wniosków z projektu.
 
 Planowane jest porównanie możliwości wyznaczania tras z wykorzystaniem Memgraph i podejścia opartego na pgRouting. Analiza będzie uwzględniać poprawność wyników, czas wykonania oraz złożoność implementacji.
 

@@ -84,6 +84,7 @@ smart_city/
 │
 ├── data/
 │   ├── malopolskie-latest.osm.pbf
+│   ├── backup_gesut_latarnie.sql
 │   └── agh.osm.pbf
 │
 ├── docs/

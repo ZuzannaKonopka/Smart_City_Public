@@ -1,6 +1,7 @@
 # Duze dane OSM 
 data/*
 !data/agh.osm.pbf
+!data/backup_gesut_latarnie.sql
 !data/.gitkeep
 
 # Python

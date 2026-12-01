@@ -1,60 +1,50 @@
-# Aplikacja Smart City – routing pieszy
+# Smart City AGH – aplikacja interaktywna
 
-Aplikacja Streamlit wykorzystuje istniejący widok PostGIS `v_m3_segments` i graf Memgraph przygotowany w M3.
+Aplikacja Streamlit do wizualizacji sieci pieszej i porównywania tras wyznaczanych w Memgraph.
 
-## Funkcjonalności
+## Co zmieniono w wersji 2
 
-1. Użytkownik wybiera tryb ustawiania punktu A albo B i klika lokalizację na mapie.
-2. PostGIS dopasowuje kliknięcie do najbliższego węzła występującego w `v_m3_segments`.
-3. Punkty oddalone o więcej niż 50 m od sieci są odrzucane (limit można zmienić zmienną `MAX_SNAP_DISTANCE_M`).
-4. Memgraph wyznacza niezależnie trzy ścieżki: według `length_m`, `routing_cost` i `routing_cost_test`.
-5. Aplikacja pokazuje trasy, długości, liczbę odcinków i rozkład statusów oświetlenia. Wyniki można pobrać jako CSV.
+- nowy, uporządkowany interfejs z panelem sterowania i kartami wyników;
+- domyślny podkład OpenStreetMap;
+- przełączane podkłady: CartoDB jasny i Esri World Imagery;
+- automatyczne wyznaczanie zasięgu mapy na podstawie `v_m3_segments` – bez sztywnego bbox w kodzie;
+- obrys rzeczywistego zasięgu sieci zapisanej w PostGIS;
+- oddzielne warstwy statusów oświetlenia, z liczbą odcinków;
+- podgląd współrzędnych kursora, pełny ekran i skala mapy;
+- wizualne rozróżnienie punktu kliknięcia i węzła grafu po snapowaniu;
+- niezależne obliczanie trzech wariantów tras i porównanie ich długości oraz statusów.
 
 ## Uruchomienie
 
-Aplikacja skłąda się z:
-- `app/streamlit_app.py` – aplikacja Streamlit,
-- `app/Dockerfile` – obraz aplikacji,
-
-Z katalogu głównego repozytorium:
+Aplikacja korzysta z istniejącego `docker-compose.yml` i `requirements.txt` w katalogu głównym repozytorium. 
 
 ```powershell
 docker compose up -d --build app
 ```
 
-Aplikacja będzie dostępna pod adresem `http://localhost:8501`.
-
-PostgreSQL/PostGIS i Memgraph muszą działać, a widok `v_m3_segments` oraz graf M3 muszą być wcześniej przygotowane. W relacjach musi istnieć `routing_cost_test` (uruchomiono wcześniej `python python/update_routing_cost.py`).
-
-Aplikacja nie importuje (nie uruchamia `import_graph.py`) ani nie modyfikuje grafu.
-
-## Uruchomienie lokalne
+Jeżeli aplikacja nie uruchomi się, sprawdź logi:
 
 ```powershell
-python -m pip install -r requirements.txt
-streamlit run app/streamlit_app.py
+docker compose logs --tail=100 app
 ```
 
-Domyślnie połączenia są kierowane do PostgreSQL `localhost:5433` i Memgraph `bolt://localhost:7687`.
+**Otwórz `http://localhost:8501`.**
 
-## Zmienne środowiskowe
 
-| Zmienna | Domyślna wartość | Opis |
-|---|---|---|
-| `PG_HOST` | `localhost` | Host PostgreSQL |
-| `PG_PORT` | `5433` | Port PostgreSQL |
-| `PG_DATABASE` | `osm` | Nazwa bazy |
-| `PG_USER` | `postgres` | Użytkownik PostgreSQL |
-| `PG_PASSWORD` | `postgres` | Hasło PostgreSQL |
-| `MEMGRAPH_URI` | `bolt://localhost:7687` | Adres Memgraph |
-| `MEMGRAPH_USER` | pusty | Użytkownik Memgraph |
-| `MEMGRAPH_PASSWORD` | pusty | Hasło Memgraph |
-| `MAX_SNAP_DISTANCE_M` | `50` | Maksymalna odległość kliknięcia od węzła grafu |
+## Wymagania danych
 
-## Ograniczenia
+- PostGIS: widok `v_m3_segments` musi istnieć i zawierać `source_id`, `target_id`, `source_lon`, `source_lat`, `target_lon`, `target_lat`, `length_m`, `lit_status`, `edge_key`, `way_id`, `sequence_id`.
+- Memgraph: graf M3 musi być zaimportowany.
+- Relacje `SEGMENT` muszą zawierać `length_m`, `routing_cost`, `routing_cost_test`, `lit_status`.
 
-- Kliknięcie jest dopasowywane do najbliższego istniejącego węzła OSM, a nie do najbliższego punktu na geometrii krawędzi. Aplikacja pokazuje odległość dopasowania.
-- Graf odzwierciedla kryteria kwalifikacji dróg z M3. Nie jest kompletną, urzędową siecią chodników ani pełnym modelem wszystkich ograniczeń dostępu i kierunkowości ruchu pieszego.
-- Status GESUT oznacza bliskość zdigitalizowanego punktu GESUT do odcinka, a nie potwierdzenie, że odcinek jest oświetlony.
-- Każdy wariant trasy jest optymalizowany niezależnie. Koszt wagowy nie jest długością fizyczną trasy.
-- Aplikacja nie usuwa, nie importuje i nie aktualizuje danych w bazach.
+## Podkłady mapowe
+
+Domyślnie aplikacja otwiera OpenStreetMap. W prawym górnym rogu mapy jest kontrolka warstw – pozwala przełączyć się na jasny CartoDB lub zdjęcia satelitarne Esri. W każdym wariancie warstwy sieci i tras pochodzą z lokalnej bazy projektu.
+
+## Ważne
+
+- Aplikacja nie importuje ani nie usuwa grafu.
+- Kliknięcia są dopasowywane do najbliższego istniejącego węzła grafu.
+- Podkłady mapowe wymagają dostępu do Internetu w przeglądarce.
+- Zasięg mapy jest obliczany z danych sieciowych, a nie z ręcznie wpisanych współrzędnych.
+- Bliskość punktu GESUT nie jest dowodem, że dany odcinek jest oświetlony.

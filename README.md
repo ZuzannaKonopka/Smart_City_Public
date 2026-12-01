@@ -82,6 +82,11 @@ Przepływ danych w systemie obejmuje następujące etapy:
 ```text
 smart_city/
 │
+├── app/
+│   ├── streamlit_app.py
+│   ├── Dockerfile
+│   └── README.md
+│
 ├── data/
 │   ├── malopolskie-latest.osm.pbf
 │   ├── backup_gesut_latarnie.sql

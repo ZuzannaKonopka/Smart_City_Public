@@ -32,24 +32,26 @@ services:
       - memgraph
 
   app:
-    build:
-      context: .
-      dockerfile: app/Dockerfile
-    container_name: smartcity_app
-    ports:
-      - "8501:8501"
-    environment:
-      PG_HOST: postgis
-      PG_PORT: 5432
-      PG_DATABASE: osm
-      PG_USER: postgres
-      PG_PASSWORD: postgres
-      MEMGRAPH_URI: bolt://memgraph:7687
-      MAX_SNAP_DISTANCE_M: 50
-    depends_on:
-      - postgis
-      - memgraph
-    restart: unless-stopped
+      build:
+        context: .
+        dockerfile: app/Dockerfile
+      container_name: smartcity_app
+      ports:
+        - "8501:8501"
+      volumes:
+        - ./app:/workspace/app
+      environment:
+        PG_HOST: postgis
+        PG_PORT: 5432
+        PG_DATABASE: osm
+        PG_USER: postgres
+        PG_PASSWORD: postgres
+        MEMGRAPH_URI: bolt://memgraph:7687
+        MAX_SNAP_DISTANCE_M: 50
+      depends_on:
+        - postgis
+        - memgraph
+      restart: unless-stopped
 
 volumes:
   pgdata:

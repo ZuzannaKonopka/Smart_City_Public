@@ -119,10 +119,14 @@ smart_city/
 
 Katalog `data/` przeznaczony jest na pliki z danymi OSM. Katalog `sql/` zawiera zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę i schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis.
 
-Katalog `python/` zawiera skrypty integrujące PostgreSQL z Memgraph. Katalog `docs/` przechowuje wyniki eksperymentów, plany wykonania zapytań i dokumentację routingu.
+Katalog `python/` zawiera skrypty integrujące PostgreSQL z Memgraph. Katalog `docs/` przechowuje wyniki eksperymentów i plany wykonania zapytań z Milestone 2.
 
-Punkty latarni pozyskane przez digitalizację są przechowywane w tabeli `gesut_latarnie` w bazie PostgreSQL.
+Punkty latarni pozyskane przez digitalizację są przechowywane w tabeli `gesut_latarnie` w bazie PostgreSQL. Kopia tabeli znajduje się w pliku data/backup_gesut_latarnie.sql:
 
+```bash
+Get-Content .\data\backup_gesut_latarnie.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
 
 ## **Konfiguracja środowiska**
 

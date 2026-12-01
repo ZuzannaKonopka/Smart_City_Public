@@ -1,2 +1,6 @@
 psycopg2-binary
 neo4j
+streamlit
+streamlit-folium
+folium
+pandas

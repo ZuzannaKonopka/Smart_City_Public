@@ -4,3 +4,9 @@ streamlit
 streamlit-folium
 folium
 pandas
+
+# M3/M4
+shapely
+pyproj
+geopandas
+matplotlib

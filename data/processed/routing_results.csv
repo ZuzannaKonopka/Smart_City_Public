@@ -1,0 +1,7 @@
+﻿conflict_osm_no_gesut,cost,elapsed_ms,end_osm_id,engine,gesut_nearby,label,length_m,lit_no_osm,lit_yes_osm,pair_id,segments,start_osm_id,status,unknown,weight
+0,1613.672,137.198,9788952915,Memgraph,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,shortest
+0,1613.672,1691.745,9788952915,pgRouting,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,shortest
+0,1623.234,120.536,9788952915,Memgraph,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,basic_lighting
+0,1623.234,1591.702,9788952915,pgRouting,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,basic_lighting
+0,1690.166,125.485,9788952915,Memgraph,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,strong_lighting
+0,1690.166,1716.142,9788952915,pgRouting,5,AGH Rektorat - DS1 Olimp,1613.672,0,118,R1,125,2401456309,ok,2,strong_lighting

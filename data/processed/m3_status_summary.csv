@@ -1,0 +1,6 @@
+﻿lit_status,status_label,segment_count,total_length_m,mean_length_m,share_pct
+conflict_osm_no_gesut,Rozbieżność: OSM i GESUT,263,3042.7022443151213,11.569210054430119,1.3621296871763
+gesut_nearby,Obiekt GESUT w pobliżu odcinka,6493,53411.599154864685,8.226027900025363,33.62854775222706
+lit_no_osm,Brak oświetlenia według OSM,279,2291.7745373907997,8.214245653730465,1.4449968924798011
+lit_yes_osm,Oświetlenie oznaczone w OSM,7568,82807.35540157964,10.941775290906401,39.196188108556036
+unknown,Brak potwierdzenia w danych OSM i GESUT,4705,34047.88004712779,7.236531359644588,24.368137559560804

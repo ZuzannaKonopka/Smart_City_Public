@@ -781,9 +781,11 @@ Wszystkie trzy warianty zwróciły tę samą trasę dla wybranej pary punktów A
 
 Zwiększenie kar wpłynęło na wartość funkcji kosztu, ale nie zmieniło przebiegu wyznaczonej ścieżki. Koszt wzrósł z 1 623,23 do 1 690,17, natomiast długość fizyczna pozostała równa 1 613,67 m.
 
-### Eksport wyników przestrzennych
+### Eksport i analiza danych przestrzennych z wykorzystaniem GeoPandas
 
-W celu dalszej analizy i wizualizacji przygotowano eksport danych za pomocą skryptu:
+W celu dalszej analizy wykorzystano bibliotekę **GeoPandas** do przetwarzania i analizy przestrzennej utworzonej sieci. Dane pobierane są z widoku `v_m3_segments` w PostGIS, a następnie przekształcane do układu współrzędnych EPSG:2180.
+
+GeoPandas umożliwia obliczenie długości odcinków na podstawie ich geometrii i porównanie wyników z wartościami zapisanymi w PostGIS. Przygotowano również eksport danych do formatu GeoPackage oraz mapę tematyczną przedstawiającą klasy informacji o oświetleniu.
 
 ```bash
 python .\python\export_geodata.py
@@ -791,9 +793,13 @@ python .\python\export_geodata.py
 
 W katalogu `data/processed/` zapisywane są:
 
-- `m3_segments.gpkg` - warstwa odcinków z geometrią i atrybutami;
-- `m3_status_summary.csv` - zestawienie liczebności, udziałów i łącznej długości poszczególnych klas;
-- `m3_status_map.png` - mapa poglądowa przedstawiająca klasy informacji o oświetleniu.
+- `m3_segments.gpkg` – warstwa przestrzenna odcinków sieci wraz z geometrią, atrybutami i długościami obliczonymi przez GeoPandas;
+- `m3_status_summary.csv` – zestawienie liczby odcinków, ich udziałów procentowych i łącznej długości według statusów oświetlenia;
+- `m3_geopandas_validation.csv` – porównanie długości odcinków obliczonych przez GeoPandas i PostGIS;
+- `m3_status_map.png` – mapa tematyczna sieci z podziałem na klasy informacji o oświetleniu.
+
+Wyniki można wykorzystać do dalszej analizy i wizualizacji w QGIS.
+
 
 ## **Milestone 4 – porównanie silników routingu i aplikacja**
 
@@ -801,8 +807,7 @@ Celem etapu jest porównanie wyznaczania tras w Memgraph i pgRouting dla tej sam
 
 ### Przygotowanie pgRouting
 
-Skrypt `sql/11_m4_pgrouting.sql` tworzy rozszerzenie `pgrouting` i widok `v_m4_pgr_edges`. Widok przekształca odcinki z `v_m3_segments` i `v_m3_segments_test` do formatu wymaganego przez `pgr_dijkstra`, nadając odcinkom deterministyczne ID i udostępniając trzy kolumny kosztu. `pgRouting` i `Memgraph` otrzymują te same węzły, odcinki oraz wagi. W obu silnikach ruch jest traktowany jako dwukierunkowy (`directed = false` w pgRouting oraz
-niedirectionalny wzorzec relacji w zapytaniu Memgraph).
+Skrypt `sql/11_m4_pgrouting.sql` tworzy rozszerzenie `pgrouting` i widok `v_m4_pgr_edges`. Widok przekształca odcinki z `v_m3_segments` i `v_m3_segments_test` do formatu wymaganego przez `pgr_dijkstra`, nadając odcinkom deterministyczne ID i udostępniając trzy kolumny kosztu. `pgRouting` i `Memgraph` otrzymują te same węzły, odcinki oraz wagi. W obu silnikach ruch jest traktowany jako dwukierunkowy `directed = false` w pgRouting oraz nieskierowany wzorzec relacji w zapytaniu Memgraph.
 
 Zawiera:
 - `id` – identyfikator krawędzi;
@@ -872,7 +877,7 @@ Pomiar czasu obejmuje wykonanie zapytania i komunikację z bazą. Dla rzetelnej 
 ## **Milestone 5 - wizualizacja QGIS i podsumowanie**
 
 Wizualizacja w QGIS umożliwi przedstawienie:
-- danych tras do wizualizacji w QGIS.
+- danych wyznaczonych tras przygotowane do wizualizacji w QGIS,
 - sieci pieszej,
 - przejść bez zmapowanych latarni w promieniu 50 metrów,
 - informacji o oświetleniu odcinków,

@@ -1,6 +1,6 @@
 services:
   postgis:
-    image: postgis/postgis:16-3.4
+    image: pgrouting/pgrouting:16-3.5-3.8
     container_name: smartcity_postgis
     environment:
       POSTGRES_USER: postgres

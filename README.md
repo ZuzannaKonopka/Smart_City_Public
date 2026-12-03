@@ -48,7 +48,7 @@ Należy podkreślić, że brak obiektu `highway=street_lamp` w określonym promi
 | Technologia | Rola w projekcie | Uzasadnienie wyboru |
 |---|---|---|
 | PostgreSQL 16 | Relacyjny system zarządzania bazą danych. | Przechowywanie danych OSM i obsługa zapytań SQL. |
-| PostGIS 3.4.3 | Rozszerzenie przestrzenne PostgreSQL. | Obsługa geometrii, obliczeń odległości, funkcji przestrzennych i indeksów GiST. |
+| PostGIS | Rozszerzenie przestrzenne PostgreSQL. | Obsługa geometrii, obliczeń odległości, funkcji przestrzennych i indeksów GiST. |
 | HSTORE | Rozszerzenie PostgreSQL. | Przechowywanie tagów OSM w postaci par klucz-wartość. |
 | Osmosis 0.49.2 | Import i przetwarzanie danych OSM. | Obsługa plików `.osm.pbf` oraz ekstrakcja danych dla wybranego obszaru. |
 | Memgraph | Grafowa baza danych. | Docelowe odwzorowanie sieci pieszej w postaci grafu i analiza połączeń. Wykorzystuje język `Cypher` i model grafowy do przechowywania oraz przetwarzania relacji pomiędzy węzłami, umożliwiając wykonywanie zapytań dotyczących połączeń i wyszukiwania ścieżek”|
@@ -165,14 +165,13 @@ python -m pip install -r requirements.txt # instalacja wymaganych bibliotek
 docker exec -it smartcity_postgis psql -U postgres -d osm # wejście do bazy przez terminal
 ```
 
-Aplikację uruchamiamy w przeglądarce pod adresem `http://localhost:8501`.
-
-Środowisko obejmuje trzy usługi:
+Środowisko obejmuje cztery usługi:
 | Usługa | Port hosta | Przeznaczenie |
 |---|---:|---|
 | PostgreSQL + PostGIS | 5433 | Relacyjna baza danych i analiza przestrzenna |
 | Memgraph | 7687 | Grafowa baza danych |
 | Memgraph Lab | 3000 | Interfejs administracyjny i wizualizacja grafu |
+| Aplikacja Streamlit | 8501 | Aplikacja do wyznaczania trasy i porównania routingu pod adresem `http://localhost:8501` |
 
 Po uruchomieniu kontenerów skrypt inicjalizacyjny przygotowuje bazę PostgreSQL. Tworzone są rozszerzenia PostGIS i HSTORE oraz schemat `pgsnapshot` wykorzystywany przez Osmosis.
 

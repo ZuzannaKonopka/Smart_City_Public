@@ -48,15 +48,18 @@ Należy podkreślić, że brak obiektu `highway=street_lamp` w określonym promi
 | Technologia | Rola w projekcie | Uzasadnienie wyboru |
 |---|---|---|
 | PostgreSQL 16 | Relacyjny system zarządzania bazą danych. | Przechowywanie danych OSM i obsługa zapytań SQL. |
-| PostGIS 3.4 | Rozszerzenie przestrzenne PostgreSQL. | Obsługa geometrii, obliczeń odległości, funkcji przestrzennych i indeksów GiST. |
+| PostGIS 3.4.3 | Rozszerzenie przestrzenne PostgreSQL. | Obsługa geometrii, obliczeń odległości, funkcji przestrzennych i indeksów GiST. |
 | HSTORE | Rozszerzenie PostgreSQL. | Przechowywanie tagów OSM w postaci par klucz-wartość. |
 | Osmosis 0.49.2 | Import i przetwarzanie danych OSM. | Obsługa plików `.osm.pbf` oraz ekstrakcja danych dla wybranego obszaru. |
-| Memgraph | Grafowa baza danych. | Docelowe odwzorowanie sieci pieszej w postaci grafu i analiza połączeń. Wykorzystuje język `Cypher` i działa w pamięci (in-memory), co umożliwia efektywne wykonywanie operacji na grafie i wyszukiwanie ścieżek.|
-| Memgraph Lab | Interfejs do obsługi bazy grafowej. | Wizualizacja i wykonywanie zapytań na grafie. |
+| Memgraph | Grafowa baza danych. | Docelowe odwzorowanie sieci pieszej w postaci grafu i analiza połączeń. Wykorzystuje język `Cypher` i model grafowy do przechowywania oraz przetwarzania relacji pomiędzy węzłami, umożliwiając wykonywanie zapytań dotyczących połączeń i wyszukiwania ścieżek”|
+| Memgraph Lab | Interfejs do obsługi bazy grafowej. | Wizualizacja i interfejs do komunikacji z bazą. |
 | Python | Warstwa integracyjna i przetwarzanie danych. | Komunikacja pomiędzy bazami oraz przygotowanie danych do modelowania sieci. |
 | Shapely | Biblioteka do przetwarzania geometrii w Pythonie. | Operacje geometryczne i przygotowywanie danych przestrzennych na potrzeby integracji.|
+| pgRouting 3.8.0 | Rozszerzenie PostgreSQL | Umożliwiające wyznaczanie tras w sieciach za pomocą algorytmów grafowych, w tym `pgr_dijkstra` |
+| Streamlit | Framework do tworzenia aplikacji webowych w Pythonie | Interaktywny interfejs umożliwiający wybór punktów A i B, wyznaczanie tras oraz porównanie silników routingu. |
 | QGIS | Wizualizacja danych przestrzennych. | Prezentacja infrastruktury i wyników analiz na mapie. |
 | Docker Compose | Zarządzanie środowiskiem. | Powtarzalne uruchamianie usług bazodanowych w kontenerach. |
+
 
 ### Uzasadnienie architektury bazodanowej
 
@@ -75,7 +78,8 @@ Przepływ danych w systemie obejmuje następujące etapy:
 3. **Analiza przestrzenna - PostGIS:** identyfikacja przejść bez zmapowanych latarni w promieniu 50 metrów, analiza tagów oraz optymalizacja zapytań.
 4. **Integracja - Python:** przygotowanie danych i przekazanie informacji o oświetleniu do modelu grafowego.
 5. **Modelowanie sieci - Memgraph:** odwzorowanie infrastruktury pieszej i przygotowanie do wyznaczania tras.
-6. **Prezentacja wyników - QGIS:** wizualizacja danych przestrzennych, wyników analizy i tras.
+6. **Interfejs użytkownika - Streamlit**: interaktywna mapa, wybór punktów A i B, wyznaczanie tras oraz porównanie wyników routingu w Memgraph i pgRouting.
+7. **Wizualizacja uzupełniająca - QGIS**: prezentacja danych przestrzennych, infrastruktury oraz wyników analiz.
 
 ## **Struktura projektu**
 
@@ -83,14 +87,15 @@ Przepływ danych w systemie obejmuje następujące etapy:
 smart_city/
 │
 ├── app/
-│   ├── streamlit_app.py
+│   ├── Mapa_tras_pieszych.py
 │   ├── Dockerfile
-│   └── README.md
+│   └── pages/
+│       └── 1_Porownanie_silnikow.py
 │
 ├── data/
-│   ├── malopolskie-latest.osm.pbf
+│   ├── agh.osm.pbf
 │   ├── backup_gesut_latarnie.sql
-│   └── agh.osm.pbf
+│   └── routing_pairs.csv
 │
 ├── docs/
 │   ├── M2_WYNIKI_POMIAROW.md
@@ -103,7 +108,10 @@ smart_city/
 │
 ├── python/
 │   ├── import_graph.py
-│   └── update_routing_cost.py
+│   ├── update_routing_cost.py
+│   ├── validate_m3_geometries.py
+│   ├── export_geodata.py
+│   └── run_routing_experiments.py
 │ 
 ├── sql/
 │   ├── 00_weryfikacja_srodowiska.sql
@@ -115,14 +123,16 @@ smart_city/
 │   ├── 06_m2_porownanie_wynikow.sql
 │   ├── 07_m2_gesut_jakosc.sql
 │   ├── 08_m3_siec_piesza.sql
-│   └── 09_m3_weryfikacja_grafu.sql
+│   ├── 09_m3_weryfikacja_grafu.sql
+│   ├── 10_m3_routing_cost_test.sql
+│   └── 11_m4_pgrouting.sql
 │
 ├── docker-compose.yml
 ├── requirements.txt
 └── README.md
 ```
 
-Katalog `data/` przeznaczony jest na pliki z danymi OSM. Katalog `sql/` zawiera zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę i schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis.
+Katalog `data/` przeznaczony jest na pliki z danymi OSM, `app/` zawiera aplikację Streamlit: mapa tras oraz porównanie silników routingu. Katalog `sql/` zawiera zapytania kontrolne, analityczne i optymalizacyjne. Katalog `init/` zawiera skrypty inicjalizujące bazę i schemat zgodny z formatem pgsnapshot wykorzystywanym przez Osmosis.
 
 Katalog `python/` zawiera skrypty integrujące PostgreSQL z Memgraph. Katalog `docs/` przechowuje wyniki eksperymentów i plany wykonania zapytań z Milestone 2.
 
@@ -149,11 +159,13 @@ Get-Content .\data\backup_gesut_latarnie.sql -Raw |
 Uruchomienie kontenerów z poziomu katalogu projektu:
 
 ```bash
-docker compose up -d    # Uruchomienie kontenerów z poziomu katalogu projektu
+docker compose up -d --build    # Uruchomienie kontenerów i aplikacji z poziomu katalogu projektu
 docker compose ps       # Kontrola statusu usług
 python -m pip install -r requirements.txt # instalacja wymaganych bibliotek
 docker exec -it smartcity_postgis psql -U postgres -d osm # wejście do bazy przez terminal
 ```
+
+Aplikację uruchamiamy w przeglądarce pod adresem `http://localhost:8501`.
 
 Środowisko obejmuje trzy usługi:
 | Usługa | Port hosta | Przeznaczenie |
@@ -326,16 +338,16 @@ W obu wariantach przed utworzeniem indeksu planer wykorzystywał skanowanie sekw
 
 | Wariant | Wykorzystanie indeksu GiST | Execution Time |
 |---|---|---:|
-| `geography` - przed utworzeniem indeksu | Nie | 989,744 ms |
-| `geography` - po utworzeniu indeksu | Tak | 52,194 ms |
-| EPSG:2180 - przed utworzeniem indeksu | Nie | 805,613 ms |
-| EPSG:2180 - po utworzeniu indeksu | Tak | 55,598 ms |
+| `geography` - przed utworzeniem indeksu | Nie | 980,939 ms |
+| `geography` - po utworzeniu indeksu | Tak | 49,328 ms |
+| EPSG:2180 - przed utworzeniem indeksu | Nie | 831,741 ms |
+| EPSG:2180 - po utworzeniu indeksu | Tak | 52,926 ms |
 
 Po utworzeniu indeksów funkcyjnych GiST w planach pojawił się `Index Scan`, a samo wykorzystanie indeksów ograniczyło liczbę operacji przestrzennych i znacząco skróciło czas wykonania zapytań.
-- Dla wariantu `geography`: `idx_nodes_geom_geography_gist` i czas wykonania zmniejszył się z 989,744 ms do 52,194 ms, czyli około 18,97-krotnie. 
-- Dla wariantu EPSG:2180:`idx_nodes_geom_2180_gist` i czas zmniejszył się z 805,613 ms do 55,598 ms, czyli około 14,49-krotnie.
+- Dla wariantu `geography`: `idx_nodes_geom_geography_gist` i czas wykonania zmniejszył się z 980,939 ms do 49,328 ms, czyli około  19,89-krotne. 
+- Dla wariantu EPSG:2180:`idx_nodes_geom_2180_gist` i czas zmniejszył się z 831,741 ms do 52,926 ms, czyli około 15,71-krotnie.
 
-W przeprowadzonym eksperymencie wariant `geography` z indeksem GiST uzyskał najkrótszy czas wykonania. Różnica pomiędzy wariantami po indeksowaniu wyniosła około 3,4 ms.
+W przeprowadzonym eksperymencie wariant `geography` z indeksem GiST uzyskał najkrótszy czas wykonania. Różnica pomiędzy wariantami po indeksowaniu wyniosła około 3,60 ms.
 
 **Indeks nie musi być wykorzystywany w każdej części zapytania.** W badanych planach skanowanie przejść (`nodes c`) nadal odbywało się sekwencyjnie, natomiast indeks GiST był wykorzystywany przy wyszukiwaniu latarni (`nodes l`), więc planer PostgreSQL dobiera sposób dostępu do danych niezależnie dla poszczególnych operacji.
 
@@ -395,7 +407,7 @@ Tabela `ways` zawiera nie tylko drogi, ale również m.in. budynki i ogrodzenia,
 | piesze (`footway`, `path`, `pedestrian`, `steps`, `living_street`, `crossing`) | 3 495 | 1 304 | 37,3% |
 | jezdnie i pozostałe | 1 615 | 437 | 27,1% |
 
-Wśród dróg w obszarze projektu informację o oświetleniu ma około 34,1% odcinków, czyli znacznie więcej niż wynika z analizy wszystkich obiektów `ways`. Ścieżki piesze są opisane częściej niż jezdnie. Nadal jednak dla około dwóch trzecich odcinków sieci brak jawnej informacji o oświetleniu.
+Wśród obiektów `highway` przecinających obszar projektu informację o oświetleniu ma około **34,1% obiektów**czyli znacznie więcej niż wynika z analizy wszystkich obiektów `ways`. Zestawienie dotyczy obiektów OSM ways, a nie odcinków grafu utworzonych później w M3. Ścieżki piesze są opisane częściej niż jezdnie. Nadal jednak dla około dwóch trzecich odcinków sieci brak jawnej informacji o oświetleniu.
 
 Brak tagu `lit` nie jest równoważny wartości `lit=no`. Oznacza jedynie, że w danych OSM nie zapisano informacji o oświetleniu danego obiektu. Rozróżnienie tych przypadków jest istotne przy późniejszym przypisywaniu kosztów do krawędzi grafu.
 
@@ -449,7 +461,7 @@ Pierwsze zapytanie przypisało obiekty `highway` do pięciu kategorii na podstaw
 | Brak informacji w obu źródłach | 1 200 | 23,5% |
 | **Razem** | **5 110** | **100%** |
 
-W 2 169 przypadkach punkt GESUT uzupełnił brak informacji w OSM. Z kolei 93 obiekty wykazały rozbieżność między źródłami: tag `lit=no` w OSM, ale punkt GESUT w pobliżu drogi.
+W 2 169 przypadkach przy obiekcie bez tagu `lit` w OSM znaleziono punkt GESUT w odległości do 15 metrów. Jest to dodatkowa informacja przestrzenna, a nie uzupełnienie atrybutu OSM ani potwierdzenie oświetlenia całego odcinka. Z kolei 93 obiekty wykazały rozbieżność między źródłami: tag `lit=no` w OSM, ale punkt GESUT w pobliżu drogi.
 
 Drugie zapytanie porównało dostępność informacji dla infrastruktury pieszej oraz jezdni i pozostałych dróg. Za dostępność informacji uznano obecność tagu `lit` w OSM lub punktu GESUT w odległości do 15 m.
 
@@ -458,7 +470,7 @@ Drugie zapytanie porównało dostępność informacji dla infrastruktury pieszej
 | Jezdnie i pozostałe | 1 615 | 437 | 27,1% | 1 244 | 77,0% |
 | Piesze | 3 495 | 1 304 | 37,3% | 2 666 | 76,3% |
 
-Po uwzględnieniu obu źródeł dostępność informacji wzrosła do około 76,5% analizowanych obiektów. Dla infrastruktury pieszej wzrost wyniósł z 37,3% do 76,3%, a dla jezdni i pozostałych dróg - z 27,1% do 77,0%.
+Po uwzględnieniu obu źródeł dostępność informacji wzrosła do około **76,5%** analizowanych obiektów. Dla infrastruktury pieszej wzrost wyniósł z **37,3% do 76,3%,** a dla jezdni i pozostałych dróg - z **27,1% do 77,0%.**
 
 Dane GESUT znacząco uzupełniają informacje dostępne w OSM. Nie oznacza to jednak, że każdy odcinek z przypisanym punktem GESUT jest faktycznie oświetlony. W dalszej analizie należy zatem rozróżniać informacje pochodzące z OSM, powiązania przestrzenne z punktami GESUT oraz obiekty bez dostępnych danych.
 
@@ -493,6 +505,12 @@ Graf reprezentuje sieć pieszą jako skierowane relacje pomiędzy węzłami OSM.
 Relacje są zapisywane kierunkowo zgodnie z kolejnością węzłów OSM. Zapytania `WSHORTEST` wykorzystane w eksperymencie stosują jednak wzorzec relacji bez określenia kierunku, dlatego dopuszczają przechodzenie połączeń w obu kierunkach.
 
 W obecnym modelu nie uwzględniono ograniczeń kierunkowych dla ruchu pieszego, np. `oneway:foot`.
+
+Węzeł OSM nie musi odpowiadać skrzyżowaniu – może być również pośrednim wierzchołkiem geometrii drogi. Relacja `SEGMENT` reprezentuje połączenie dwóch kolejnych węzłów tej samej drogi OSM.
+
+Widok `v_m3_segments` wybiera określone typy `highway`, m.in. `footway`, `path`, `pedestrian`, `residential`, `service`, `primary` i `cycleway`. Odrzuca obiekty z jawnym `foot=no/private` lub `access=no/private`. Nie jest to pełny model dostępności pieszej i nie uwzględnia wszystkich reguł dostępu ani barier terenowych.
+
+Relacje są zapisane zgodnie z kolejnością węzłów OSM, ale zapytania routingu traktują je jako dwukierunkowe. Ograniczenia kierunkowe dla ruchu pieszego nie są obecnie modelowane.
 
 ### Przygotowanie odcinków w PostGIS
 
@@ -541,7 +559,7 @@ Rozkład statusów:
 
 ### Koszty routingu
 
-W pierwszym wariancie koszt relacji jest równy długości odcinka:
+Wagi kosztu są przyjętymi parametrami eksperymentalnymi. Nie stanowią modelu fotometrycznego ani oceny bezpieczeństwa. W pierwszym wariancie koszt relacji jest równy długości odcinka:
 
 \[
 C_1 = length_m
@@ -561,22 +579,9 @@ Wartość `routing_cost` jest wagą eksperymentalną, a nie czasem przejścia an
 
 W celu sprawdzenia wpływu siły kar przygotowano dodatkowy widok `v_m3_segments_test` z wzmocnionymi wagami:
 
-```sql
-CREATE OR REPLACE VIEW v_m3_segments_test AS
-SELECT
-    *,
-    CASE
-        WHEN lit_status IN ('lit_yes_osm', 'gesut_nearby')
-            THEN length_m
-        WHEN lit_status = 'unknown'
-            THEN length_m * 5.0
-        WHEN lit_status = 'conflict_osm_no_gesut'
-            THEN length_m * 7.0
-        WHEN lit_status = 'lit_no_osm'
-            THEN length_m * 10.0
-        ELSE length_m
-    END AS routing_cost_test
-FROM v_m3_segments;
+```BASH
+Get-Content .\sql\10_m3_routing_cost_test.sql -Raw |
+  docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
 ```
 
 | Status | Koszt testowy |
@@ -612,6 +617,12 @@ Wartość `routing_cost_test` została przekazana do istniejących relacji za po
 
 ```bash
 python python/update_routing_cost.py
+```
+
+Walidacja Shapely porównuje długość odcinka odtworzonego z końcowych współrzędnych z `length_m` wyliczonym przez PostGIS w EPSG:2180. Domyślna tolerancja wynosi 5 cm.
+
+```bash
+python .\python\validate_m3_geometries.py
 ```
 
 ### Weryfikacja grafu
@@ -655,7 +666,7 @@ ORDER BY liczba_wezlow DESC
 LIMIT 10;
 ```
 
-Największa składowa zawierała **16 812 węzłów**, czyli około **97,0% wszystkich węzłów**. Pozostałe węzły należały do mniejszych składowych.
+Największa składowa zawierała **16 812 węzłów**, czyli około **97,0% wszystkich węzłów**. Pozostałe węzły należały do mniejszych składowych. Węzły początkowy i końcowy wybranej trasy należały do tej samej składowej, co umożliwiało wyznaczenie ścieżki. Identyfikator składowej jest wynikiem obliczenia i nie należy traktować wartości `0` jako stałej identyfikującej największą składową.
 
 Przed wyznaczeniem trasy sprawdzono, czy węzły początkowy i końcowy należą do tej samej składowej. Oba otrzymały `component_id = 0`, dlatego możliwe było wyznaczenie między nimi ścieżki.
 
@@ -814,12 +825,92 @@ Wszystkie trzy warianty zwróciły tę samą trasę. Zmiana wag nie spowodowała
 
 Zwiększenie kar wpłynęło na wartość funkcji kosztu, ale nie zmieniło wybranej ścieżki. Koszt wzrósł z 1 623,23 do 1 690,17, podczas gdy długość fizyczna pozostała równa 1 613,67 m. W badanym przypadku wariant najkrótszy już prowadził przez odcinki z informacją o oświetleniu lub z punktem GESUT w pobliżu.
 
+Eksport warstwy i statystyk:
 
-## **Milestone 4 - porównanie podejść i wizualizacja**
+```bash
+python .\python\export_geodata.py
+```
 
-Milestone 4 będzie obejmował przede wszystkim porównanie routingu w Memgraph z rozwiązaniem opartym na pgRouting, końcową wizualizację wyników w QGIS oraz podsumowanie ograniczeń i wniosków z projektu.
+Wyniki w `data/processed/`:
+- `m3_segments.gpkg` – warstwa odcinków z atrybutami i geometrią;
+- `m3_status_summary.csv` – liczebność, udział i łączna długość klas;
+- `m3_status_map.png` – mapa poglądowa klas informacji o oświetleniu.
 
-Planowane jest porównanie możliwości wyznaczania tras z wykorzystaniem Memgraph i podejścia opartego na pgRouting. Analiza będzie uwzględniać poprawność wyników, czas wykonania oraz złożoność implementacji.
+## **Milestone 4 – porównanie silników routingu i aplikacja**
+
+Celem etapu jest porównanie wyznaczania tras w Memgraph i pgRouting dla tej samej sieci, punktów początkowego i końcowego oraz trzech wariantów kosztu. Wyniki prezentowane są w aplikacji Streamlit i mogą być dodatkowo analizowane w eksperymentach wsadowych.
+
+### Przygotowanie pgRouting
+
+Skrypt `sql/11_m4_pgrouting.sql` tworzy rozszerzenie `pgrouting` i widok `v_m4_pgr_edges`. Widok przekształca odcinki z `v_m3_segments` i `v_m3_segments_test` do formatu wymaganego przez `pgr_dijkstra`, nadając odcinkom deterministyczne ID i udostępniając trzy kolumny kosztu. `pgRouting` i `Memgraph` otrzymują te same węzły, odcinki oraz wagi. W obu silnikach ruch jest traktowany jako dwukierunkowy (`directed = false` w pgRouting oraz
+niedirectionalny wzorzec relacji w zapytaniu Memgraph).
+
+Zawiera:
+- `id` – identyfikator krawędzi;
+- `source`, `target` – identyfikatory węzłów OSM;
+- `length_m`, `routing_cost`, `routing_cost_test` – warianty kosztu;
+- `edge_key`, `lit_status` – identyfikator odcinka i status informacji o oświetleniu.
+
+Identyfikator `id` jest wyznaczany przez `ROW_NUMBER()` uporządkowany po `edge_key`. Widok należy odtworzyć po zmianie danych wejściowych.
+
+```powershell
+Get-Content .\sql\10_m3_routing_cost_test.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+
+Get-Content .\sql\11_m4_pgrouting.sql -Raw |
+    docker exec -i smartcity_postgis psql -v ON_ERROR_STOP=1 -U postgres -d osm
+```
+
+### Porównanie Memgraph i pgRouting
+
+Oba silniki otrzymują te same identyfikatory węzłów OSM oraz korzystają z tych samych trzech wag:
+
+| Wariant | Waga |
+|---|---|
+| Najkrótsza | `length_m` |
+| Podstawowe wagi | `routing_cost` |
+| Wzmocnione wagi | `routing_cost_test` |
+
+Memgraph wykorzystuje `WSHORTEST`, a pgRouting – `pgr_dijkstra` z parametrem `directed := false`. Oba zapytania traktują połączenia jako dwukierunkowe.
+
+Koszty są wagami eksperymentalnymi, a nie czasem przejścia.
+
+### Aplikacja Streamlit
+
+Aplikacja znajduje się w katalogu `app/`:
+
+- `Mapa_tras_pieszych.py` – strona główna z mapą i wyznaczaniem tras;
+- `pages/1_Porownanie_silnikow.py` – porównanie Memgraph i pgRouting.
+
+Punkty A i B wybiera się kliknięciem na mapie. Aplikacja dopasowuje wskazane lokalizacje do najbliższych węzłów grafu (snapowanie); domyślny maksymalny dystans dopasowania wynosi 50 m. Trasa rozpoczyna się i kończy w tym węźle, a nie dokładnie w miejscu kliknięcia.
+
+Podstrona porównawcza pobiera te same punkty z sesji Streamlit, dlatego nie wymaga ręcznego wpisywania identyfikatorów OSM.
+
+Uruchomienie aplikacji:
+
+```bash
+docker compose up -d --build
+```
+
+Aplikacja jest dostępna pod adresem [http://localhost:8501](http://localhost:8501).
+
+Porównanie silników wymaga poprawnie zaimportowanego grafu Memgraph, widoku `v_m4_pgr_edges` i działającego rozszerzenia pgRouting.
+
+Podstrona prezentuje długość trasy, koszt, liczbę odcinków, czas wykonania, zgodność zestawów krawędzi oraz rozkład statusów oświetlenia. Wyniki można pobrać do pliku CSV.
+
+### Eksperymenty 
+
+Plik `data/routing_pairs.csv` zawiera pary identyfikatorów węzłów OSM.
+
+Skrypt `python/run_routing_experiments.py` wykonuje porównanie dla każdej pary, trzech wariantów kosztu i obu silników. Wyniki zapisuje do `data/processed/routing_results.csv`.
+
+```bash
+python python/run_routing_experiments.py
+```
+
+Pomiar czasu obejmuje wykonanie zapytania i komunikację z bazą. Dla rzetelnej oceny wydajności należy wykonać wiele powtórzeń, uwzględnić rozgrzanie systemu i porównać mediany. Pojedynczy pomiar z aplikacji ma charakter orientacyjny.
+
+## **Milestone 5 - wizualizacja QGIS i podsumowanie**
 
 Wizualizacja w QGIS umożliwi przedstawienie:
 - danych tras do wizualizacji w QGIS.

@@ -1,5 +1,7 @@
 import psycopg2
 from neo4j import GraphDatabase
+import os
+
 
 PG_CONFIG = {
     "host": "localhost",
@@ -9,9 +11,16 @@ PG_CONFIG = {
     "password": "postgres",
 }
 
-MEMGRAPH_URI = "bolt://localhost:7687"
-MEMGRAPH_USER = ""
-MEMGRAPH_PASSWORD = ""
+MEMGRAPH_URI = os.getenv("MEMGRAPH_URI", "bolt://localhost:7687")
+MEMGRAPH_USER = os.getenv("MEMGRAPH_USER", "")
+MEMGRAPH_PASSWORD = os.getenv("MEMGRAPH_PASSWORD", "")
+
+auth = (MEMGRAPH_USER, MEMGRAPH_PASSWORD) if MEMGRAPH_USER else None
+
+driver = GraphDatabase.driver(
+    MEMGRAPH_URI,
+    auth=auth
+)
 
 BATCH_SIZE = 1000
 

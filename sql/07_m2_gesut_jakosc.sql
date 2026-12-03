@@ -26,7 +26,7 @@ klasyfikacja AS (
 SELECT
     CASE
         WHEN lit = 'yes' THEN '1. lit=yes (OSM)'
-        WHEN lit IS NULL AND ma_latarnie_gesut THEN '2. brak lit w OSM -> uzupelniono z GESUT (<=15m)'
+        WHEN lit IS NULL AND ma_latarnie_gesut THEN '2. brak lit w OSM - punkt GESUT w poblizu (<=15m)'
         WHEN lit = 'no' AND ma_latarnie_gesut THEN '3. lit=no w OSM, ale jest latarnia GESUT (<=15m)'
         WHEN lit = 'no' THEN '4. lit=no (brak latarni)'
         ELSE '5. brak informacji (ani lit, ani GESUT)'
